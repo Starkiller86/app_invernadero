@@ -1,3 +1,35 @@
+# Invernadero Inteligente
+
+Cascarón del panel hecho con Filament. Las pantallas muestran **datos simulados**; SQLite solo guarda las cuentas de acceso y las tablas base de Laravel.
+
+## Puesta en marcha
+
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
+```
+
+Cuenta de demostración, solo en entorno `local` o `testing`: `ana.villalobos@uteq.edu.mx` / `invernadero`.
+
+El estilo está en `resources/css/filament/invernadero.css` y no necesita Node. Después de editarlo, ejecuta `php artisan filament:assets`.
+
+## Conectar la base de datos real
+
+Las pantallas solo usan las interfaces de `app/Contracts/Invernadero`.
+
+1. Crea las migraciones y los modelos del dominio.
+2. Escribe una implementación de cada interfaz que devuelva los objetos de `app/Data`.
+3. Sustituye cada clase simulada en `app/Providers/InvernaderoServiceProvider.php`. Se puede hacer de una en una.
+4. Cambia `Reloj::ahora()`, en `app/Support/Simulados/Reloj.php`, para que devuelva `CarbonImmutable::now()`.
+5. Revisa los textos fijos del diseño, como "23 y 22 de octubre de 2026" en Alertas o el estado de MQTT y del servidor en Dispositivos.
+
+Todavía no hay conexión MQTT con el ESP32, permisos por rol, recuperación de contraseña ni instalación como app.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">
