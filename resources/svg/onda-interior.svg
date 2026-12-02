@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="400" height="81" viewBox="0 0 400 81" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="stroke0_0_8" fill="white">
+<path d="M400 40.5C400 62.8675 310.457 81 200 81C89.5431 81 0 62.8675 0 40.5C0 18.1325 89.5431 0 200 0C310.457 0 400 18.1325 400 40.5Z"/>
+</mask>
+<ellipse id="Ondas del estanque" cx="200" cy="40.5" rx="200" ry="40.5" stroke-width="2" stroke="#A2B447" mask="url(#stroke0_0_8)"/>
+</svg>

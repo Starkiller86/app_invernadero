@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Contracts\Invernadero\AlertasRepository;
+use App\Contracts\Invernadero\LecturasRepository;
+use App\Data\Alerta;
+use App\Data\Sensor;
+use App\Enums\NivelAlerta;
+use App\Filament\Concerns\TieneEncabezado;
+use App\Support\Simulados\Reloj;
+use BackedEnum;
+use Filament\Pages\Page;
+use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
+
+class Alertas extends Page
+{
+    use TieneEncabezado;
+
+    #[Locked]
+    public ?string $nivel = null;
+
+    /**
+     * Sin valor muestra todas; `true` solo las atendidas y `false` solo las pendientes.
+     */
+    #[Locked]
+    public ?bool $atendidas = null;
+
+    protected string $view = 'filament.pages.alertas';
+
+    protected static string|BackedEnum|null $navigationIcon = 'inv-bell';
+
+    protected static ?string $navigationLabel = 'Alertas';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $title = 'Alertas';
+
+    protected ?string $subheading = 'Atiende lo importante y conserva el contexto de cada evento.';
+
+    public static function getNavigationBadge(): ?string
+    {
+        return (string) app(AlertasRepository::class)->pendientes() ?: null;
+    }
+
+    public function filtrarNivel(?string $nivel): void
+    {
+        $this->nivel = NivelAlerta::tryFrom((string) $nivel)?->value;
+    }
+
+    public function filtrarAtencion(?bool $atendidas): void
+    {
+        $this->atendidas = $atendidas;
+    }
+
+    public function verCriticasPendientes(): void
+    {
+        $this->nivel = NivelAlerta::Critica->value;
+        $this->atendidas = false;
+    }
+
+    public function marcar(string $id, bool $atendida): void
+    {
+        app(AlertasRepository::class)->marcarAtendida($id, $atendida);
+
+        $this->dispatch('refresh-sidebar');
+        $this->dispatch('refresh-topbar');
+    }
+
+    protected function insignia(): ?array
+    {
+        $criticas = $this->criticasPendientes()->count();
+
+        return $criticas === 0
+            ? ['icono' => 'shield-check', 'texto' => 'Sin condiciones críticas activas']
+            : ['icono' => 'triangle-alert', 'texto' => "Críticas pendientes: {$criticas}", 'tono' => 'alerta'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        $alertas = app(AlertasRepository::class)->todas();
+        $pendientes = $alertas->where('atendida', false);
+
+        return [
+            'alertas' => $alertas,
+            'pendientes' => $pendientes->count(),
+            'soloInformativas' => $pendientes->every(fn (Alerta $alerta): bool => $alerta->nivel === NivelAlerta::Info),
+            'visibles' => $alertas
+                ->when($this->nivel, fn (Collection $lista): Collection => $lista->where('nivel', NivelAlerta::from($this->nivel)))
+                ->when($this->atendidas !== null, fn (Collection $lista): Collection => $lista->where('atendida', $this->atendidas)),
+            'criticasPendientes' => $this->criticasPendientes(),
+            'todoEnRango' => app(LecturasRepository::class)->sensores()->every(fn (Sensor $sensor): bool => $sensor->estaEnRango()),
+            'ahora' => Reloj::ahora(),
+        ];
+    }
+
+    /**
+     * @return Collection<int, Alerta>
+     */
+    private function criticasPendientes(): Collection
+    {
+        return app(AlertasRepository::class)->todas()
+            ->where('atendida', false)
+            ->where('nivel', NivelAlerta::Critica);
+    }
+}

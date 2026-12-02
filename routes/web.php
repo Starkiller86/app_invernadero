@@ -1,7 +1,3 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-Route::get('/', function () {
-    return view('welcome');
-});
+// El panel de Filament atiende la ruta "/". Ver App\Providers\Filament\AdminPanelProvider.
