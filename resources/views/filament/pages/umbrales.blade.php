@@ -5,8 +5,8 @@
                 <div class="inv-identidad">
                     <span class="inv-mosaico inv-mosaico-suave">@svg('inv-sprout')</span>
                     <div>
-                        <h2>Jitomate</h2>
-                        <small>Invernadero – Jitomate · Cultivo único</small>
+                        <h2>{{ $zona?->cultivo ?? 'Sin zona registrada' }}</h2>
+                        <small>{{ $zona?->invernadero ?? \App\Data\Sensor::SIN_DATOS }} · Aplica a todo el cultivo</small>
                     </div>
                 </div>
 
@@ -14,12 +14,20 @@
 
                 {{ $this->form }}
 
+                @if ($puedeOperar)
                 <div class="inv-acciones">
                     <x-filament::button type="submit" icon="inv-check">Guardar</x-filament::button>
                     <x-filament::button color="gray" icon="inv-rotate-ccw" wire:click="restablecer">Restablecer</x-filament::button>
                 </div>
+                @endif
 
-                <small>Último cambio: {{ $umbrales->autor }} · {{ $umbrales->fecha->translatedFormat('j M Y, H:i') }} h</small>
+                <small>
+                    @if ($umbrales->fecha)
+                        Último cambio: {{ $umbrales->autor ?? 'Sistema' }} · {{ $umbrales->fecha->translatedFormat('j M Y, H:i') }} h
+                    @else
+                        Sin umbrales configurados todavía.
+                    @endif
+                </small>
             </form>
 
             <aside class="inv-pila">
@@ -34,7 +42,7 @@
                     <h2>¿Qué cambia al guardar?</h2>
                     @foreach ([
                         ['bell', 'Alertas', 'Se evalúan nuevas lecturas con estos límites.'],
-                        ['sliders-horizontal', 'Automatización', 'Riego y ventilación usan los valores del cultivo.'],
+                        ['sliders-horizontal', 'Automatización', 'Riego, ventilación e iluminación usan los valores del cultivo.'],
                         ['chart-no-axes-combined', 'Gráficas', 'La banda ideal se actualiza en el monitoreo.'],
                     ] as [$icono, $titulo, $texto])
                         <div class="inv-guia-punto">
@@ -47,7 +55,7 @@
                     @endforeach
                 </div>
 
-                <p class="inv-nota">Restablecer recupera los valores recomendados: 21–27 °C, 40–70 % y 15,000 lux. Guarda para aplicar.</p>
+                <p class="inv-nota">Restablecer recupera los valores recomendados: {{ $recomendados->temperaturaMinima }}–{{ $recomendados->temperaturaMaxima }} °C, {{ $recomendados->humedadMinima }}–{{ $recomendados->humedadMaxima }} % de humedad del suelo y {{ number_format($recomendados->luzMinima) }} lux. Guarda para aplicar.</p>
             </aside>
         </div>
     </div>

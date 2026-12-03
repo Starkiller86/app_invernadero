@@ -4,10 +4,11 @@ namespace App\Filament\Pages;
 
 use App\Contracts\Invernadero\LecturasRepository;
 use App\Contracts\Invernadero\UmbralesRepository;
+use App\Contracts\Invernadero\ZonasRepository;
 use App\Data\Sensor;
 use App\Data\Umbrales as UmbralesCultivo;
 use App\Filament\Concerns\TieneEncabezado;
-use App\Support\Simulados\Reloj;
+use App\Support\Reloj;
 use BackedEnum;
 use Filament\Forms\Components\Slider;
 use Filament\Forms\Components\TextInput;
@@ -17,6 +18,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Filament\Support\RawJs;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @property-read Schema $form
@@ -24,6 +26,16 @@ use Filament\Support\RawJs;
 class Umbrales extends Page
 {
     use TieneEncabezado;
+
+    private const int LUZ_MAXIMA = 100000;
+
+    /**
+     * Campos del formulario que corresponden a una propiedad de los umbrales.
+     */
+    private const array LIMITES = [
+        'temperaturaMinima', 'temperaturaMaxima', 'humedadMinima', 'humedadMaxima', 'luzMinima',
+        'luzMaxima', 'humedadAireMinima', 'humedadAireMaxima', 'co2Minimo', 'co2Maximo',
+    ];
 
     /**
      * @var array<string, mixed>|null
@@ -58,27 +70,43 @@ class Umbrales extends Page
                 $this->seccionRango('humedad', 'Humedad del suelo', $sensores['humedad_suelo'], 0, 100, 1)->icon('inv-droplets'),
                 $this->seccion('Luz mínima', $sensores['luz'])
                     ->schema([
-                        $this->campo('luzMinima', 'Valor mínimo', 'lux', 0, 50000)
+                        $this->campo('luzMinima', 'Valor mínimo', 'lux', 0, self::LUZ_MAXIMA)
                             ->mask(RawJs::make('$money($input, \'.\', \',\', 0)'))
                             ->stripCharacters(',')
                             ->afterStateUpdated(function (): void {
                                 $luz = $this->numero('luzMinima');
 
                                 if ($luz !== null) {
-                                    $this->data['luz'] = min(max($luz, 0), 50000);
+                                    $this->data['luz'] = min(max($luz, 0), self::LUZ_MAXIMA);
                                 }
                             }),
-                        $this->control('luz', 'Luz mínima', 'lux', 0, 50000, 500)
+                        $this->control('luz', 'Luz mínima', 'lux', 0, self::LUZ_MAXIMA, 500)
                             ->fillTrack([false, true])
                             ->afterStateUpdated(function (int|float $state): void {
                                 $this->data['luzMinima'] = number_format($state);
                             }),
+                        $this->campo('luzMaxima', 'Valor máximo (opcional)', 'lux', 0, self::LUZ_MAXIMA)
+                            ->required(false)
+                            ->mask(RawJs::make('$money($input, \'.\', \',\', 0)'))
+                            ->stripCharacters(',')
+                            ->gt('luzMinima'),
                     ]),
-            ]);
+                $this->seccionRango('humedadAire', 'Humedad del aire', $sensores['humedad_aire'], 0, 100, 1)->icon('inv-droplets'),
+                $this->seccionRango('co2', 'CO₂', $sensores['co2'], 0, 3000, 10),
+            ])
+            ->disabled(! Gate::allows('operar-invernadero'));
     }
 
     public function guardar(): void
     {
+        Gate::authorize('operar-invernadero');
+
+        if (app(ZonasRepository::class)->activa() === null) {
+            Notification::make()->title('No hay una zona registrada')->warning()->send();
+
+            return;
+        }
+
         $datos = $this->form->getState();
 
         app(UmbralesRepository::class)->guardar(new UmbralesCultivo(
@@ -89,6 +117,11 @@ class Umbrales extends Page
             (float) $datos['luzMinima'],
             auth()->user()->name,
             Reloj::ahora(),
+            filled($datos['luzMaxima']) ? (float) $datos['luzMaxima'] : null,
+            (float) $datos['humedadAireMinima'],
+            (float) $datos['humedadAireMaxima'],
+            (float) $datos['co2Minimo'],
+            (float) $datos['co2Maximo'],
         ));
 
         Notification::make()
@@ -114,11 +147,7 @@ class Umbrales extends Page
     {
         $actuales = app(UmbralesRepository::class)->actuales();
 
-        $sinCambios = $this->numero('temperaturaMinima') === $actuales->temperaturaMinima
-            && $this->numero('temperaturaMaxima') === $actuales->temperaturaMaxima
-            && $this->numero('humedadMinima') === $actuales->humedadMinima
-            && $this->numero('humedadMaxima') === $actuales->humedadMaxima
-            && $this->numero('luzMinima') === $actuales->luzMinima;
+        $sinCambios = collect(self::LIMITES)->every(fn (string $limite): bool => $this->numero($limite) === $actuales->{$limite});
 
         return $sinCambios
             ? ['icono' => 'check', 'texto' => 'Configuración guardada']
@@ -130,7 +159,14 @@ class Umbrales extends Page
      */
     protected function getViewData(): array
     {
-        return ['umbrales' => app(UmbralesRepository::class)->actuales()];
+        $umbrales = app(UmbralesRepository::class);
+
+        return [
+            'umbrales' => $umbrales->actuales(),
+            'recomendados' => $umbrales->recomendados(),
+            'zona' => app(ZonasRepository::class)->activa(),
+            'puedeOperar' => Gate::allows('operar-invernadero'),
+        ];
     }
 
     private function llenar(UmbralesCultivo $umbrales): void
@@ -138,28 +174,38 @@ class Umbrales extends Page
         $this->form->fill([
             'temperaturaMinima' => $umbrales->temperaturaMinima,
             'temperaturaMaxima' => $umbrales->temperaturaMaxima,
-            'temperatura' => [$umbrales->temperaturaMinima, $umbrales->temperaturaMaxima],
+            'temperatura' => [$umbrales->temperaturaMinima ?? 10, $umbrales->temperaturaMaxima ?? 40],
             'humedadMinima' => $umbrales->humedadMinima,
             'humedadMaxima' => $umbrales->humedadMaxima,
-            'humedad' => [$umbrales->humedadMinima, $umbrales->humedadMaxima],
-            'luzMinima' => number_format($umbrales->luzMinima),
-            'luz' => $umbrales->luzMinima,
+            'humedad' => [$umbrales->humedadMinima ?? 0, $umbrales->humedadMaxima ?? 100],
+            'luzMinima' => $umbrales->luzMinima === null ? null : number_format($umbrales->luzMinima),
+            'luz' => $umbrales->luzMinima ?? 0,
+            'luzMaxima' => $umbrales->luzMaxima === null ? null : number_format($umbrales->luzMaxima),
+            'humedadAireMinima' => $umbrales->humedadAireMinima,
+            'humedadAireMaxima' => $umbrales->humedadAireMaxima,
+            'humedadAire' => [$umbrales->humedadAireMinima ?? 0, $umbrales->humedadAireMaxima ?? 100],
+            'co2Minimo' => $umbrales->co2Minimo,
+            'co2Maximo' => $umbrales->co2Maximo,
+            'co2' => [$umbrales->co2Minimo ?? 0, $umbrales->co2Maximo ?? 3000],
         ]);
     }
 
     private function seccion(string $titulo, Sensor $sensor): Section
     {
-        $estado = $sensor->estaEnRango() ? 'En rango' : 'Fuera de rango';
+        $estado = match (true) {
+            ! $sensor->disponible() => '',
+            $sensor->estaEnRango() => ' · En rango',
+            default => ' · Fuera de rango',
+        };
 
         return Section::make($titulo)
             ->icon("inv-{$sensor->icono}")
-            ->description("Lectura actual: {$sensor->formatear()} · {$estado}");
+            ->description("Lectura actual: {$sensor->formatear()}{$estado}");
     }
 
     private function seccionRango(string $grupo, string $titulo, Sensor $sensor, int $limiteInferior, int $limiteSuperior, float $paso): Section
     {
-        $minimo = "{$grupo}Minima";
-        $maximo = "{$grupo}Maxima";
+        [$minimo, $maximo] = $grupo === 'co2' ? ['co2Minimo', 'co2Maximo'] : ["{$grupo}Minima", "{$grupo}Maxima"];
 
         $sincronizarControl = function () use ($grupo, $minimo, $maximo, $limiteInferior, $limiteSuperior): void {
             $valorMinimo = $this->numero($minimo);

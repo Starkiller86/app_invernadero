@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
+use App\Http\Controllers\ElegirZonaController;
 use Filament\Forms\View\FormsIconAlias;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -19,7 +20,9 @@ use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Route;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -56,6 +59,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::TOPBAR_START, fn (): View => view('filament.partials.ruta'))
             ->renderHook(PanelsRenderHook::TOPBAR_END, fn (): View => view('filament.partials.avisos'))
             ->renderHook(PanelsRenderHook::FOOTER, fn (): View => view('filament.partials.pie'))
+            ->authenticatedRoutes(fn (): Route => RouteFacade::post('/zona', ElegirZonaController::class)->name('zona.elegir'))
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->middleware([

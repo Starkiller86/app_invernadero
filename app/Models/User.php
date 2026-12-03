@@ -3,6 +3,8 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Contracts\Invernadero\TieneRol;
+use App\Enums\Rol;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -14,17 +16,22 @@ use Illuminate\Notifications\Notifiable;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser
+class User extends Authenticatable implements FilamentUser, TieneRol
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
     /**
-     * Toda cuenta registrada entra al panel; los permisos por rol llegarán con la base real.
+     * Cuenta de demostración, para el modo simulado. Las reales están en `Invernadero\Usuario`.
      */
     public function canAccessPanel(Panel $panel): bool
     {
         return true;
+    }
+
+    public function rolInvernadero(): Rol
+    {
+        return Rol::Administrador;
     }
 
     /**

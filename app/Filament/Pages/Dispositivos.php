@@ -4,9 +4,10 @@ namespace App\Filament\Pages;
 
 use App\Contracts\Invernadero\DispositivosRepository;
 use App\Contracts\Invernadero\LecturasRepository;
+use App\Contracts\Invernadero\ZonasRepository;
 use App\Data\Sensor;
 use App\Filament\Concerns\TieneEncabezado;
-use App\Support\Simulados\Reloj;
+use App\Support\Reloj;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -38,14 +39,16 @@ class Dispositivos extends Page implements HasTable
     {
         return $table
             ->records(function (): Collection {
-                $conexion = app(DispositivosRepository::class)->nodo()->enLinea ? '✓ En línea' : '! Fuera de línea';
-
                 return app(LecturasRepository::class)->sensores()->map(fn (Sensor $sensor): array => [
                     'nombre' => $sensor->nombre.($sensor->opcional ? ' · Opcional' : ''),
                     'tipo' => $sensor->tipo,
                     'unidad' => $sensor->unidad,
-                    'valor' => $sensor->formatear(),
-                    'estado' => $conexion.($sensor->estaEnRango() ? ' · En rango' : ' · Fuera de rango'),
+                    'valor' => $sensor->valor === null ? Sensor::SIN_DATOS : $sensor->formatear($sensor->valor).($sensor->vigente ? '' : ' · '.Reloj::relativa($sensor->fecha)),
+                    'estado' => match (true) {
+                        ! $sensor->disponible() => '! '.Sensor::SIN_DATOS,
+                        $sensor->estaEnRango() => '✓ En línea · En rango',
+                        default => '✓ En línea · Fuera de rango',
+                    },
                 ]);
             })
             ->columns([
@@ -69,11 +72,20 @@ class Dispositivos extends Page implements HasTable
                 ->icon('inv-refresh-cw')
                 ->color('gray')
                 ->action(function (): void {
-                    $enLinea = app(DispositivosRepository::class)->comprobarConexion();
+                    $dispositivos = app(DispositivosRepository::class);
+                    $enLinea = $dispositivos->comprobarConexion();
+                    $esSimulada = config('invernadero.fuente') !== 'real';
+                    $servidor = match ($dispositivos->servidorDisponible()) {
+                        true => ' El servidor de lecturas responde.',
+                        false => ' El servidor de lecturas no responde.',
+                        null => '',
+                    };
 
                     Notification::make()
-                        ->title($enLinea ? 'El nodo ESP32 respondió' : 'El nodo ESP32 no respondió')
-                        ->body($enLinea ? 'Conexión simulada: 6 sensores enviando datos.' : 'Se conserva la última lectura con su hora.')
+                        ->title($enLinea ? 'Los nodos ESP32 están en línea' : 'Hay nodos ESP32 sin conexión reciente')
+                        ->body(($enLinea
+                            ? ($esSimulada ? 'Conexión simulada: 6 sensores enviando datos.' : 'Se recibió información reciente de todos los nodos de la zona.')
+                            : 'Se conserva la última lectura con su hora.').$servidor)
                         ->status($enLinea ? 'success' : 'danger')
                         ->send();
                 }),
@@ -85,9 +97,16 @@ class Dispositivos extends Page implements HasTable
      */
     protected function getViewData(): array
     {
+        $nodos = app(DispositivosRepository::class)->nodos();
+        $sensores = app(LecturasRepository::class)->sensores();
+
         return [
+            'zona' => app(ZonasRepository::class)->activa(),
+            'nodos' => $nodos,
             'nodo' => app(DispositivosRepository::class)->nodo(),
-            'totalSensores' => app(LecturasRepository::class)->sensores()->count(),
+            'enLinea' => $nodos->where('enLinea', true)->count(),
+            'totalSensores' => $sensores->whereNotNull('valor')->count(),
+            'sensoresActivos' => $sensores->filter(fn (Sensor $sensor): bool => $sensor->disponible())->count(),
             'ahora' => Reloj::ahora(),
         ];
     }

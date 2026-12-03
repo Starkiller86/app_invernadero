@@ -10,6 +10,7 @@
         ->implode(' ');
 @endphp
 
+@if ($valores->isNotEmpty())
 <svg class="inv-minigrafica" viewBox="0 0 108 30" width="108" height="30" aria-hidden="true">
     <polyline
         points="{{ $puntos }}"
@@ -20,3 +21,4 @@
         stroke-linecap="round"
     />
 </svg>
+@endif

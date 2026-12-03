@@ -1925,3 +1925,54 @@
         width: 100%;
     }
 }
+
+/* Datos reales: zona elegida y avisos sin información */
+.inv-zona select {
+    width: 100%;
+    padding: 6px 28px 6px 8px;
+    border: 1px solid var(--inv-claro);
+    border-radius: 8px;
+    background-color: var(--inv-verde);
+    color: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+}
+
+.inv-sin-datos {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--inv-fondo);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.inv-sin-datos svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+}
+
+.inv-sin-datos small {
+    display: block;
+    font-weight: 400;
+}
+
+.inv-senal .inv-senal-vacia {
+    font-size: 14px;
+}
+
+.inv-opcion:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.inv-grafica.hidden {
+    display: none;
+}

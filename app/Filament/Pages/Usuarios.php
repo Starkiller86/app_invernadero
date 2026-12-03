@@ -20,6 +20,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 
@@ -71,6 +72,7 @@ class Usuarios extends Page implements HasTable
             ->recordActions([
                 Action::make('editar')
                     ->label('Editar')
+                    ->visible(fn (): bool => Gate::allows('administrar-usuarios'))
                     ->icon('inv-pencil')
                     ->modalHeading('Editar usuario')
                     ->modalSubmitActionLabel('Guardar')
@@ -86,6 +88,7 @@ class Usuarios extends Page implements HasTable
                             $data['nombre'],
                             $record['esPropia'] ? $record['correo'] : $data['correo'],
                             $record['esPropia'] ? $record['rol'] : $data['rol'],
+                            $data['contrasena'] ?? null,
                         );
 
                         $this->confirmar('Usuario actualizado');
@@ -94,7 +97,7 @@ class Usuarios extends Page implements HasTable
                     ->label('Eliminar')
                     ->icon('inv-trash-2')
                     ->color('gray')
-                    ->hidden(fn (array $record): bool => $record['esPropia'])
+                    ->hidden(fn (array $record): bool => $record['esPropia'] || Gate::denies('administrar-usuarios'))
                     ->requiresConfirmation()
                     ->modalHeading(fn (array $record): string => "¿Eliminar a {$record['nombre']}?")
                     ->modalDescription('Perderá el acceso al invernadero.')
@@ -126,13 +129,16 @@ class Usuarios extends Page implements HasTable
         return [
             Action::make('agregar')
                 ->label('Agregar usuario')
+                ->visible(fn (): bool => Gate::allows('administrar-usuarios'))
                 ->icon('inv-plus')
                 ->modalHeading('Agregar usuario')
-                ->modalDescription('Es un registro simulado: todavía no crea una cuenta de acceso.')
+                ->modalDescription(app(EquipoRepository::class)->gestionaCuentas()
+                    ? 'Podrá entrar con su correo y la contraseña que indiques.'
+                    : 'Es un registro simulado: todavía no crea una cuenta de acceso.')
                 ->modalSubmitActionLabel('Agregar')
                 ->schema($this->campos())
                 ->action(function (array $data): void {
-                    app(EquipoRepository::class)->agregar($data['nombre'], $data['correo'], $data['rol']);
+                    app(EquipoRepository::class)->agregar($data['nombre'], $data['correo'], $data['rol'], $data['contrasena'] ?? null);
 
                     $this->confirmar('Usuario agregado');
                 }),
@@ -149,7 +155,7 @@ class Usuarios extends Page implements HasTable
         return [
             'miembros' => $miembros,
             'visibles' => $this->miembrosVisibles($this->getTableSearch())->count(),
-            'rolPropio' => $miembros->first(fn (Miembro $miembro): bool => $this->esPropia($miembro->correo))?->rol,
+            'rolPropio' => auth()->user()->rolInvernadero(),
         ];
     }
 
@@ -187,21 +193,19 @@ class Usuarios extends Page implements HasTable
                 ->label('Correo')
                 ->email()
                 ->required()
-                ->maxLength(255)
+                ->maxLength(120)
                 ->disabled($esPropia)
                 ->rule(fn (): Closure => function (string $atributo, mixed $valor, Closure $fallar) use ($registro): void {
-                    $repetido = app(EquipoRepository::class)->miembros()
-                        ->except($registro['__key'] ?? [])
-                        ->contains(fn (Miembro $miembro): bool => Str::lower($miembro->correo) === Str::lower((string) $valor));
+                    $id = isset($registro['__key']) ? (string) $registro['__key'] : null;
 
-                    if ($repetido) {
+                    if (! app(EquipoRepository::class)->correoDisponible((string) $valor, $id)) {
                         $fallar('Ya existe un usuario con este correo.');
                     }
                 })
                 ->validationMessages([
                     'required' => 'Escribe el correo.',
                     'email' => 'Escribe un correo válido.',
-                    'max' => 'Usa 255 caracteres como máximo.',
+                    'max' => 'Usa 120 caracteres como máximo.',
                 ]),
             Select::make('rol')
                 ->label('Rol')
@@ -210,6 +214,20 @@ class Usuarios extends Page implements HasTable
                 ->required()
                 ->disabled($esPropia)
                 ->validationMessages(['required' => 'Elige un rol.']),
+            TextInput::make('contrasena')
+                ->label($registro === null ? 'Contraseña' : 'Nueva contraseña (opcional)')
+                ->password()
+                ->revealable()
+                ->autocomplete('new-password')
+                ->visible(app(EquipoRepository::class)->gestionaCuentas())
+                ->required($registro === null)
+                ->minLength(8)
+                ->maxLength(72)
+                ->validationMessages([
+                    'required' => 'Escribe una contraseña.',
+                    'min' => 'Usa al menos 8 caracteres.',
+                    'max' => 'Usa 72 caracteres como máximo.',
+                ]),
         ];
     }
 

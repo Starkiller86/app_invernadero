@@ -8,6 +8,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Support\Enums\IconPosition;
+use SensitiveParameter;
 
 class Login extends LoginBase
 {
@@ -31,6 +32,17 @@ class Login extends LoginBase
             ->body('Por ahora, abre el invernadero desde tu navegador.')
             ->info()
             ->send();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function getCredentialsFromFormData(#[SensitiveParameter] array $data): array
+    {
+        $columna = config('invernadero.fuente') === 'real' ? 'correo' : 'email';
+
+        return [$columna => $data['email'], 'password' => $data['password']];
     }
 
     protected function getEmailFormComponent(): Component

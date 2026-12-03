@@ -6,7 +6,7 @@ use App\Contracts\Invernadero\LecturasRepository;
 use App\Data\Lectura;
 use App\Data\Sensor;
 use App\Filament\Concerns\TieneEncabezado;
-use App\Support\Simulados\Reloj;
+use App\Support\Reloj;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
@@ -118,15 +118,11 @@ class Historicos extends Page implements HasTable
     {
         return $table
             ->records(function (int $page, int|string $recordsPerPage): LengthAwarePaginator {
-                $registros = $this->registros();
-                $porPagina = (int) $recordsPerPage;
+                [$desde, $hasta] = $this->intervalo();
 
-                return new LengthAwarePaginator(
-                    $registros->forPage($page, $porPagina)->map($this->fila(...)),
-                    $registros->count(),
-                    $porPagina,
-                    $page,
-                );
+                return app(LecturasRepository::class)
+                    ->pagina($this->elegidos()->keys()->all(), $desde, $hasta, $page, (int) $recordsPerPage)
+                    ->through($this->fila(...));
             })
             ->columns([
                 TextColumn::make('fecha')->label('Fecha / hora'),
@@ -134,6 +130,8 @@ class Historicos extends Page implements HasTable
                 TextColumn::make('valor')->label('Valor'),
                 TextColumn::make('estado')->label('Estado'),
             ])
+            ->emptyStateHeading(Sensor::SIN_DATOS)
+            ->emptyStateDescription('No hay lecturas en este periodo.')
             ->paginationPageOptions([5, 10, 25])
             ->defaultPaginationPageOption(5);
     }
@@ -161,7 +159,7 @@ class Historicos extends Page implements HasTable
         $elegidos = $this->elegidos();
         $principal = $elegidos->first();
         [$desde, $hasta] = $this->intervalo();
-        $lecturas = $repositorio->lecturas($principal->clave, $desde, $hasta);
+        $agrupar = $this->agrupacion($desde, $hasta);
         $promedios = $repositorio->promediosDiarios($principal->clave, 7);
         $esHoy = $this->periodo === 'hoy';
 
@@ -174,20 +172,15 @@ class Historicos extends Page implements HasTable
             'hasta' => $hasta,
             'fechaMinima' => $this->fechaMinima()->toDateString(),
             'fechaMaxima' => Reloj::ahora()->toDateString(),
-            'agrupacionGrafica' => $esHoy && $this->agrupar === 'hora' ? 'lectura' : $this->agrupar,
+            'agrupacionGrafica' => $esHoy && $agrupar === 'hora' ? 'lectura' : $agrupar,
             'textoAgrupacion' => match (true) {
-                $this->agrupar === 'dia' => 'Promedio por día',
-                $esHoy => 'Lecturas de 15 minutos',
+                $agrupar === 'dia' => 'Promedio por día',
+                $esHoy => 'Promedio cada 15 minutos',
                 default => 'Promedio por hora',
             },
             'textoIntervalo' => $this->textoIntervalo($desde, $hasta),
-            'minima' => $lecturas->sortBy('valor')->first(),
-            'maxima' => $lecturas->sortByDesc('valor')->first(),
-            'promedio' => (float) $lecturas->avg('valor'),
-            'totalLecturas' => $lecturas->count(),
-            'porcentajeEnRango' => (int) round(100 * $lecturas->filter(
-                fn (Lectura $lectura): bool => $principal->estaEnRango($lectura->valor),
-            )->count() / max($lecturas->count(), 1)),
+            'resumen' => $repositorio->resumen($principal, $desde, $hasta),
+            'totalRegistros' => $this->getTableRecords()->total(),
             'promedios' => $promedios,
             'promedioMayor' => max($promedios->max(), 1),
         ];
@@ -202,18 +195,11 @@ class Historicos extends Page implements HasTable
     }
 
     /**
-     * Lecturas de los sensores elegidos, de la más reciente a la más antigua.
-     *
-     * @return Collection<int, Lectura>
+     * Los periodos largos se agrupan por día para que la gráfica siga siendo legible.
      */
-    private function registros(): Collection
+    private function agrupacion(CarbonImmutable $desde, CarbonImmutable $hasta): string
     {
-        [$desde, $hasta] = $this->intervalo();
-
-        return $this->elegidos()
-            ->flatMap(fn (Sensor $sensor): Collection => app(LecturasRepository::class)->lecturas($sensor->clave, $desde, $hasta))
-            ->sortByDesc('fecha')
-            ->values();
+        return $desde->diffInDays($hasta) > 62 ? 'dia' : $this->agrupar;
     }
 
     /**
@@ -258,11 +244,11 @@ class Historicos extends Page implements HasTable
 
     private function fechaMinima(): CarbonImmutable
     {
-        return Reloj::ahora()->startOfDay()->subDays(29);
+        return app(LecturasRepository::class)->primerDia();
     }
 
     /**
-     * Limita la fecha al historial simulado; sin una fecha legible usa el día actual.
+     * Limita la fecha al historial disponible; sin una fecha legible usa el día actual.
      */
     private function fechaValida(?string $fecha): CarbonImmutable
     {
@@ -293,7 +279,8 @@ class Historicos extends Page implements HasTable
     private function descargarCsv(): StreamedResponse
     {
         $sensores = $this->elegidos();
-        $registros = $this->registros();
+        [$desde, $hasta] = $this->intervalo();
+        $registros = app(LecturasRepository::class)->recorrer($sensores->keys()->all(), $desde, $hasta);
 
         return response()->streamDownload(function () use ($sensores, $registros): void {
             $salida = fopen('php://output', 'w');

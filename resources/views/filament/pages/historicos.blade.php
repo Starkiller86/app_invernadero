@@ -49,7 +49,11 @@
         >
             @include('filament.partials.leyenda', ['sensores' => $elegidos])
 
-            <div class="inv-grafica">
+            @if ($totalRegistros === 0)
+                <x-inv.sin-datos>No hay lecturas en este periodo.</x-inv.sin-datos>
+            @endif
+
+            <div @class(['inv-grafica', 'hidden' => $totalRegistros === 0])>
                 @livewire(\App\Filament\Widgets\GraficaLecturas::class, [
                     'sensores' => $elegidos->keys()->all(),
                     'desde' => $desde->toDateTimeString(),
@@ -70,23 +74,27 @@
             heading="Resumen del periodo"
             :description="$principal->nombre . ' · ' . ($this->periodo === 'hoy' ? 'Hoy, hasta las ' . $hasta->format('H:i') . ' h' : $textoIntervalo)"
         >
+            @if ($resumen->total === 0)
+                <x-inv.sin-datos>No hay lecturas de este sensor en el periodo.</x-inv.sin-datos>
+            @else
             <div class="inv-rejilla-4">
                 @php
                     $formatoHora = $this->periodo === 'hoy' ? 'H:i' : 'j M · H:i';
                 @endphp
 
-                <x-inv.dato etiqueta="Mínimo" :valor="$principal->formatear($minima->valor)" :nota="$minima->fecha->translatedFormat($formatoHora) . ' h'" />
-                <x-inv.dato etiqueta="Máximo" :valor="$principal->formatear($maxima->valor)" :nota="$maxima->fecha->translatedFormat($formatoHora) . ' h'" />
-                <x-inv.dato etiqueta="Promedio" :valor="$principal->formatear($promedio)" :nota="number_format($totalLecturas) . ' lecturas'" />
-                <x-inv.dato class="inv-dato-acento" etiqueta="Tiempo en rango" :valor="$porcentajeEnRango . ' %'" :nota="$principal->etiquetaRango . ': ' . $principal->rango()" />
+                <x-inv.dato etiqueta="Mínimo" :valor="$principal->formatear($resumen->minima->valor)" :nota="$resumen->minima->fecha->translatedFormat($formatoHora) . ' h'" />
+                <x-inv.dato etiqueta="Máximo" :valor="$principal->formatear($resumen->maxima->valor)" :nota="$resumen->maxima->fecha->translatedFormat($formatoHora) . ' h'" />
+                <x-inv.dato etiqueta="Promedio" :valor="$principal->formatear($resumen->promedio)" :nota="number_format($resumen->total) . ' lecturas'" />
+                <x-inv.dato class="inv-dato-acento" etiqueta="Tiempo en rango" :valor="$resumen->porcentajeEnRango() . ' %'" :nota="$principal->etiquetaRango . ': ' . $principal->rango()" />
             </div>
+            @endif
         </x-filament::section>
 
         <x-filament::section heading="Promedio diario" description="Una perspectiva de la última semana">
             <div class="inv-barras">
                 @foreach ($promedios as $fecha => $valor)
                     <div @class(['inv-barra', 'inv-barra-hoy' => $loop->last])>
-                        <span>{{ $principal->formatear($valor, conUnidad: false) }}</span>
+                        <span>{{ $valor === null ? '—' : $principal->formatear($valor, conUnidad: false) }}</span>
                         <i style="height: {{ round((100 * $valor) / $promedioMayor) }}px"></i>
                         <small>{{ \Carbon\CarbonImmutable::parse($fecha)->translatedFormat('j M') }}</small>
                     </div>
@@ -94,13 +102,13 @@
             </div>
 
             <p class="inv-nota">
-                {{ $principal->nombre }} · Base: 0 {{ $principal->unidad }} · Últimos 7 días. El {{ \Carbon\CarbonImmutable::parse($fechaMaxima)->translatedFormat('j M') }} incluye datos hasta las 12:00 h.
+                {{ $principal->nombre }} · Base: 0 {{ $principal->unidad }} · Últimos 7 días. El {{ \Carbon\CarbonImmutable::parse($fechaMaxima)->translatedFormat('j M') }} incluye datos hasta las {{ \App\Support\Reloj::ahora()->format('H:i') }} h. Un guion indica que no hay información disponible.
             </p>
         </x-filament::section>
 
-        <x-filament::section heading="Registro de lecturas" :description="'Muestra del periodo · ' . number_format($totalLecturas) . ' registros por sensor'">
+        <x-filament::section heading="Registro de lecturas" :description="$principal->nombre . ' · ' . number_format($resumen->total) . ' registros en el periodo'">
             <x-slot name="afterHeader">
-                <x-inv.insignia tono="neutro">{{ number_format($totalLecturas * $elegidos->count()) }} lecturas</x-inv.insignia>
+                <x-inv.insignia tono="neutro">{{ number_format($totalRegistros) }} lecturas</x-inv.insignia>
             </x-slot>
 
             {{ $this->table }}

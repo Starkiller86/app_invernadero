@@ -7,7 +7,7 @@
         </div>
 
         <div class="inv-columnas inv-columnas-320">
-            <x-filament::section heading="Línea de tiempo" description="23 y 22 de octubre de 2026">
+            <x-filament::section heading="Línea de tiempo" :description="$periodo">
                 <div>
                     <p class="inv-etiqueta">NIVEL</p>
                     <div class="inv-opciones">
@@ -29,9 +29,11 @@
                     </div>
                 </div>
 
-                @if ($todoEnRango)
+                @if (! $hayLecturas)
+                    <x-inv.sin-datos>No se reciben lecturas actuales de esta zona.</x-inv.sin-datos>
+                @elseif ($todoEnRango)
                     <x-inv.aviso icono="circle-check" class="inv-aviso-compacto">
-                        Todas las lecturas actuales están en rango. Los eventos de temperatura y suelo ya se recuperaron.
+                        Todas las lecturas actuales de la zona están en rango.
                     </x-inv.aviso>
                 @else
                     <x-inv.aviso icono="triangle-alert" class="inv-aviso-compacto">
@@ -49,8 +51,9 @@
                                     wire:key="casilla-{{ $alerta->id }}-{{ $alerta->atendida ? 1 : 0 }}"
                                     wire:change="marcar('{{ $alerta->id }}', $event.target.checked)"
                                     @checked($alerta->atendida)
+                                    @disabled(! $puedeOperar)
                                 />
-                                {{ $alerta->atendida ? 'Atendida' : 'Marcar como atendida' }}
+                                {{ $alerta->atendida ? 'Atendida' : ($puedeOperar ? 'Marcar como atendida' : 'Pendiente') }}
                             </label>
                         </x-inv.evento>
                     @empty
@@ -79,7 +82,7 @@
                         @foreach ($criticasPendientes as $critica)
                             <div>
                                 <strong>{{ $critica->titulo }}</strong>
-                                <p>{{ \App\Support\Simulados\Reloj::relativa($critica->fecha) }}</p>
+                                <p>{{ \App\Support\Reloj::relativa($critica->fecha) }}</p>
                             </div>
                         @endforeach
                     @endif

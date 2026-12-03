@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Invernadero\Usuario;
 use App\Models\User;
 
 return [
@@ -64,7 +65,9 @@ return [
     'providers' => [
         'users' => [
             'driver' => 'eloquent',
-            'model' => env('AUTH_MODEL', User::class),
+            'model' => env('INVERNADERO_FUENTE') === 'real'
+                ? Usuario::class
+                : env('AUTH_MODEL', User::class),
         ],
 
         // 'users' => [

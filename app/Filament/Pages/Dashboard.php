@@ -6,10 +6,11 @@ use App\Contracts\Invernadero\ActuadoresRepository;
 use App\Contracts\Invernadero\AlertasRepository;
 use App\Contracts\Invernadero\DispositivosRepository;
 use App\Contracts\Invernadero\LecturasRepository;
+use App\Contracts\Invernadero\ZonasRepository;
 use App\Data\Sensor;
 use App\Filament\Concerns\ControlaActuadores;
 use App\Filament\Concerns\TieneEncabezado;
-use App\Support\Simulados\Reloj;
+use App\Support\Reloj;
 use BackedEnum;
 use Filament\Pages\Dashboard as DashboardBase;
 use Illuminate\Support\Collection;
@@ -54,9 +55,15 @@ class Dashboard extends DashboardBase
 
     protected function insignia(): ?array
     {
-        $intervalo = app(DispositivosRepository::class)->nodo()->intervaloSegundos;
+        return ['icono' => 'refresh-cw', 'texto' => "Actualización automática · {$this->segundosDeSondeo()} s"];
+    }
 
-        return ['icono' => 'refresh-cw', 'texto' => "Actualización automática · {$intervalo} s"];
+    /**
+     * Los datos reales se consultan con menos frecuencia por la distancia a Supabase.
+     */
+    private function segundosDeSondeo(): int
+    {
+        return config('invernadero.fuente') === 'real' ? 10 : 5;
     }
 
     /**
@@ -67,16 +74,23 @@ class Dashboard extends DashboardBase
         $ahora = Reloj::ahora();
         $lecturas = app(LecturasRepository::class);
         $sensores = $lecturas->sensores();
+        $disponibles = $sensores->filter(fn (Sensor $sensor): bool => $sensor->disponible());
 
         return [
             'ahora' => $ahora,
             'sensores' => $sensores,
-            'enRango' => $sensores->filter(fn (Sensor $sensor): bool => $sensor->estaEnRango())->count(),
-            'tendencias' => $sensores->map(
-                fn (Sensor $sensor): Collection => $lecturas->lecturas($sensor->clave, $ahora->subHours(6), $ahora)->pluck('valor'),
-            ),
+            'segundosDeSondeo' => $this->segundosDeSondeo(),
+            'zona' => app(ZonasRepository::class)->activa(),
+            'disponibles' => $disponibles->count(),
+            'enRango' => $disponibles->filter(fn (Sensor $sensor): bool => $sensor->estaEnRango())->count(),
+            'tendencias' => $lecturas
+                ->series($sensores->keys()->all(), $ahora->subHours(6), $ahora, 'lectura')
+                ->map(fn (Collection $serie): Collection => $serie->values()),
             'graficables' => self::GRAFICABLES,
             'sensorElegido' => $sensores[$this->sensorGrafica],
+            'hayGrafica' => $lecturas->series([$this->sensorGrafica], $ahora->subDay(), $ahora, 'dia')[$this->sensorGrafica]->isNotEmpty(),
+            // Al cambiar de tramo, la gráfica se vuelve a crear con las lecturas nuevas.
+            'tramoGrafica' => intdiv($ahora->getTimestamp(), 900),
             'nodo' => app(DispositivosRepository::class)->nodo(),
             'alertas' => app(AlertasRepository::class)->todas()->take(3),
             'actuadores' => app(ActuadoresRepository::class)->todos(),

@@ -1,16 +1,20 @@
 <x-filament-panels::page>
-    <div class="inv-pagina">
+    <div class="inv-pagina" @if ($hayOrdenesEnviadas) wire:poll.5s @endif>
         <x-inv.aviso icono="shield-check" titulo="Control seguro, a tu ritmo">
-            Para encender o apagar un equipo directamente, selecciona Manual. En Automático, el ESP32 aplica las reglas del cultivo.
+            Para encender o apagar un equipo directamente, selecciona Manual. En Automático, se aplican las reglas del cultivo con cada lectura.
         </x-inv.aviso>
+
+        @if ($actuadores->isEmpty())
+            <x-inv.sin-datos>No hay actuadores registrados en esta zona.</x-inv.sin-datos>
+        @endif
 
         <div class="inv-rejilla-3">
             @foreach ($actuadores as $actuador)
-                <article class="inv-tarjeta inv-actuador inv-actuador-{{ $actuador->clave }}" wire:key="actuador-{{ $actuador->clave }}">
+                <article class="inv-tarjeta inv-actuador {{ $actuador->icono === 'droplets' ? 'inv-actuador-riego' : '' }}" wire:key="actuador-{{ $actuador->clave }}">
                     <div class="inv-fila">
                         <span class="inv-mosaico">@svg('inv-' . $actuador->icono)</span>
-                        <x-inv.insignia :icono="$nodo->enLinea ? 'wifi' : 'wifi-off'" :tono="$nodo->enLinea ? 'ok' : 'neutro'">
-                            {{ $nodo->enLinea ? 'Conectado' : 'Sin conexión' }}
+                        <x-inv.insignia :icono="$actuador->conectado ? 'wifi' : 'wifi-off'" :tono="$actuador->conectado ? 'ok' : 'neutro'">
+                            {{ $actuador->conectado ? 'Conectado' : 'Sin conexión' }}
                         </x-inv.insignia>
                     </div>
 
@@ -25,6 +29,7 @@
                             @foreach (\App\Enums\ModoActuador::cases() as $modo)
                                 <x-inv.opcion
                                     :activa="$actuador->modo === $modo"
+                                    :disabled="! $puedeOperar"
                                     wire:click="cambiarModo('{{ $actuador->clave }}', '{{ $modo->value }}')"
                                 >
                                     {{ $modo->getLabel() }}

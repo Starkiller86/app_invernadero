@@ -1,6 +1,6 @@
 # Invernadero Inteligente
 
-Cascarón del panel hecho con Filament. Las pantallas muestran **datos simulados**; SQLite solo guarda las cuentas de acceso y las tablas base de Laravel.
+Panel hecho con Filament. Muestra datos simulados o los reales de Supabase, según `INVERNADERO_FUENTE`. SQLite guarda las tablas base de Laravel (sesión, caché y colas) y la cuenta de demostración.
 
 ## Puesta en marcha
 
@@ -12,21 +12,31 @@ php artisan migrate --seed
 php artisan serve
 ```
 
-Cuenta de demostración, solo en entorno `local` o `testing`: `ana.villalobos@uteq.edu.mx` / `invernadero`.
+Cuenta de demostración, solo con datos simulados y en entorno `local` o `testing`: `ana.villalobos@uteq.edu.mx` / `invernadero`.
 
 El estilo está en `resources/css/filament/invernadero.css` y no necesita Node. Después de editarlo, ejecuta `php artisan filament:assets`.
 
-## Conectar la base de datos real
+## Datos reales
 
-Las pantallas solo usan las interfaces de `app/Contracts/Invernadero`.
+```
+ESP32 --HTTP--> FastAPI (backend/) --> Supabase <-- Laravel / Filament
+```
 
-1. Crea las migraciones y los modelos del dominio.
-2. Escribe una implementación de cada interfaz que devuelva los objetos de `app/Data`.
-3. Sustituye cada clase simulada en `app/Providers/InvernaderoServiceProvider.php`. Se puede hacer de una en una.
-4. Cambia `Reloj::ahora()`, en `app/Support/Simulados/Reloj.php`, para que devuelva `CarbonImmutable::now()`.
-5. Revisa los textos fijos del diseño, como "23 y 22 de octubre de 2026" en Alertas o el estado de MQTT y del servidor en Dispositivos.
+1. En `.env`, escribe `INVERNADERO_FUENTE=real` y las credenciales del *Session pooler* de Supabase (`DATABASE_URL`, o `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`). FastAPI lee el mismo archivo.
+2. Ejecuta `backend/supabase_03_integracion.sql` y `backend/supabase_04_seguridad_rls.sql` en el editor SQL de Supabase. El primero solo agrega elementos; el segundo cierra el acceso con la clave pública. Se pueden repetir.
+3. Asigna una contraseña a una cuenta existente: `php artisan invernadero:contrasena correo@ejemplo.com`.
+4. Publica el FastAPI de `backend/` donde recibe las lecturas. Sin esta versión, el modo Automático no emite órdenes.
 
-Todavía no hay conexión MQTT con el ESP32, permisos por rol, recuperación de contraseña ni instalación como app.
+**No ejecutes `backend/supabase_02_seed_data.sql` sobre una base con datos reales: empieza borrando todas las tablas.**
+
+- Las pantallas usan las interfaces de `app/Contracts/Invernadero`. Las implementaciones están en `app/Support/Reales` y `app/Support/Simulados`.
+- Las migraciones de Laravel no modifican Supabase: su esquema está en `backend/supabase_0*.sql`. Si cambia, actualiza también `tests/ConDatosReales.php`.
+- Sin lecturas durante 3 intervalos del dispositivo (mínimo 2 minutos), la app muestra "No hay información disponible".
+- Las reglas del modo Automático están en `backend/app/automation.py`. El ESP32 debe respetar `duracion_seg`, que limita el tiempo encendido.
+
+Pruebas: `php artisan test --compact` y `python -m unittest discover -s backend/tests -t backend`.
+
+Todavía no hay recuperación de contraseña por correo ni instalación como app.
 
 ---
 
