@@ -125,13 +125,38 @@ class DatosRealesTest extends TestCase
         $this->assertSame(24.3, $sensor->lecturaActual->valor);
     }
 
-    public function test_second_sensor_of_the_same_magnitude_is_also_listed(): void
+    public function test_sensors_of_the_whole_greenhouse_are_averaged_by_magnitude(): void
     {
-        $sensor = $this->sensorConLectura(24);
-        $otro = Sensor::factory()->for($sensor->dispositivo)->for($sensor->magnitud)->create(['codigo' => 'SENS_B']);
-        LecturaActual::factory()->for($otro)->create(['valor' => 21.4]);
+        $sensor = $this->sensorConLectura(24.2);
+        $otro = $this->sensorEnOtraZona($sensor);
+        LecturaActual::factory()->for($otro)->create(['valor' => 26.8]);
+        Lectura::factory()->for($sensor)->create(['valor' => 20, 'fecha_hora' => '2026-12-02 10:01:00']);
+        Lectura::factory()->for($sensor)->create(['valor' => 20, 'fecha_hora' => '2026-12-02 10:02:00']);
+        Lectura::factory()->for($otro)->create(['valor' => 26, 'fecha_hora' => '2026-12-02 10:03:00']);
 
-        Livewire::test(Dashboard::class)->assertSee('Temperatura del aire · SENS_B')->assertSee('21.4');
+        $lecturas = app(LecturasRepository::class);
+        $temperatura = $lecturas->sensores()['temperatura_aire'];
+
+        $this->assertEqualsWithDelta(25.5, $temperatura->valor, 0.001);
+        $this->assertSame([2, 2], [$temperatura->cantidad, $temperatura->enviando]);
+        $this->assertSame(
+            ['2026-12-02 10:00' => 23.0],
+            $lecturas->series(['temperatura_aire'], now()->toImmutable()->startOfDay(), now()->toImmutable(), 'hora')['temperatura_aire']->all(),
+        );
+        Livewire::test(Dashboard::class)->assertSee('25.5')->assertDontSee('26.8');
+        Livewire::test(Dispositivos::class)->assertSee('Promedio de 2 sensores')->assertSee($otro->dispositivo->nombre);
+    }
+
+    public function test_sensor_without_recent_readings_is_left_out_of_the_average(): void
+    {
+        $sensor = $this->sensorConLectura(24.2);
+        LecturaActual::factory()->for($this->sensorEnOtraZona($sensor))->create(['valor' => 39, 'fecha_hora' => now()->subHour()]);
+
+        $temperatura = app(LecturasRepository::class)->sensores()['temperatura_aire'];
+
+        $this->assertSame(24.2, $temperatura->valor);
+        $this->assertTrue($temperatura->disponible());
+        $this->assertSame([2, 1], [$temperatura->cantidad, $temperatura->enviando]);
     }
 
     public function test_other_groups_data_is_not_visible(): void
@@ -151,26 +176,32 @@ class DatosRealesTest extends TestCase
         $this->assertSame(0, ComandoActuador::query()->count());
     }
 
-    public function test_chosen_zone_changes_the_readings(): void
+    public function test_actuators_of_every_zone_are_shown_together(): void
     {
-        $sensor = $this->sensorConLectura(24.1);
-        $zonaSur = Zona::factory()->for($sensor->dispositivo->zona->grupo)->create(['nombre' => 'Zona Sur']);
-        $sensorSur = Sensor::factory()->for(Dispositivo::factory()->for($zonaSur))->for($sensor->magnitud)->create();
-        LecturaActual::factory()->for($sensorSur)->create(['valor' => 26.7]);
+        $actuador = $this->actuador();
+        $zona = Zona::factory()->for($actuador->dispositivo->zona->grupo)->create(['nombre' => 'Zona Sur']);
+        $otro = Actuador::factory()->for(Dispositivo::factory()->for($zona))->create(['nombre' => 'Extractor lateral']);
 
-        $this->post(route('filament.admin.zona.elegir'), ['zona' => $zonaSur->id])->assertRedirect();
-
-        $this->get(route('filament.admin.pages.dashboard'))->assertSee('26.7')->assertDontSee('24.1');
+        Livewire::test(Actuadores::class)->assertSee($actuador->nombre)->assertSee($otro->nombre);
+        $this->get(route('filament.admin.pages.actuadores'))->assertDontSee('Zona Sur');
     }
 
-    public function test_zone_of_another_group_cannot_be_chosen(): void
+    public function test_alerts_of_the_same_magnitude_form_one_event(): void
     {
-        $ajena = Zona::factory()->create();
-        $this->entrarConZona();
+        $sensor = $this->sensorConLectura(30);
+        $otro = $this->sensorEnOtraZona($sensor);
+        $alertas = [
+            Alerta::factory()->for($sensor)->create(['fecha_hora' => now()->subMinutes(2)]),
+            Alerta::factory()->for($otro)->create(['fecha_hora' => now()->subMinute()]),
+        ];
 
-        $this->post(route('filament.admin.zona.elegir'), ['zona' => $ajena->id]);
+        $eventos = app(AlertasRepository::class)->todas();
+        $this->assertCount(1, $eventos);
 
-        $this->assertNull(session('invernadero.zona'));
+        Livewire::test(Alertas::class)->call('marcar', $eventos->first()->id, true);
+
+        $this->assertTrue($alertas[0]->refresh()->atendida);
+        $this->assertTrue($alertas[1]->refresh()->atendida);
     }
 
     public function test_history_summarizes_the_stored_readings(): void
@@ -406,6 +437,13 @@ class DatosRealesTest extends TestCase
         LecturaActual::factory()->for($sensor)->create(['valor' => $valor, 'fecha_hora' => now()->subMinutes($minutos)]);
 
         return $sensor;
+    }
+
+    private function sensorEnOtraZona(Sensor $sensor): Sensor
+    {
+        $zona = Zona::factory()->for($sensor->dispositivo->zona->grupo)->create();
+
+        return Sensor::factory()->for(Dispositivo::factory()->for($zona))->for($sensor->magnitud)->create();
     }
 
     /**

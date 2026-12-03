@@ -23,7 +23,6 @@ final class DispositivosReales implements DispositivosRepository
     {
         return $this->nodos ??= Dispositivo::query()
             ->where('grupo_id', $this->contexto->grupoId())
-            ->where('zona_id', $this->contexto->zona()?->id)
             ->orderBy('id')
             ->get()
             ->toBase()

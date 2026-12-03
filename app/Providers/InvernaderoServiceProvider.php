@@ -6,26 +6,26 @@ use App\Contracts\Invernadero\ActuadoresRepository;
 use App\Contracts\Invernadero\AlertasRepository;
 use App\Contracts\Invernadero\DispositivosRepository;
 use App\Contracts\Invernadero\EquipoRepository;
+use App\Contracts\Invernadero\InvernaderoRepository;
 use App\Contracts\Invernadero\LecturasRepository;
 use App\Contracts\Invernadero\TieneRol;
 use App\Contracts\Invernadero\UmbralesRepository;
-use App\Contracts\Invernadero\ZonasRepository;
 use App\Enums\Rol;
 use App\Support\Reales\ActuadoresReales;
 use App\Support\Reales\AlertasReales;
 use App\Support\Reales\Contexto;
 use App\Support\Reales\DispositivosReales;
 use App\Support\Reales\EquipoReal;
+use App\Support\Reales\InvernaderoReal;
 use App\Support\Reales\LecturasReales;
 use App\Support\Reales\UmbralesReales;
-use App\Support\Reales\ZonasReales;
 use App\Support\Simulados\ActuadoresSimulados;
 use App\Support\Simulados\AlertasSimuladas;
 use App\Support\Simulados\DispositivosSimulados;
 use App\Support\Simulados\EquipoSimulado;
+use App\Support\Simulados\InvernaderoSimulado;
 use App\Support\Simulados\LecturasSimuladas;
 use App\Support\Simulados\UmbralesSimulados;
-use App\Support\Simulados\ZonasSimuladas;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Gate;
@@ -44,9 +44,9 @@ class InvernaderoServiceProvider extends ServiceProvider
         AlertasRepository::class => [AlertasReales::class, AlertasSimuladas::class],
         DispositivosRepository::class => [DispositivosReales::class, DispositivosSimulados::class],
         EquipoRepository::class => [EquipoReal::class, EquipoSimulado::class],
+        InvernaderoRepository::class => [InvernaderoReal::class, InvernaderoSimulado::class],
         LecturasRepository::class => [LecturasReales::class, LecturasSimuladas::class],
         UmbralesRepository::class => [UmbralesReales::class, UmbralesSimulados::class],
-        ZonasRepository::class => [ZonasReales::class, ZonasSimuladas::class],
     ];
 
     /**

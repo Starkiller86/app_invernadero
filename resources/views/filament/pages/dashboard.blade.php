@@ -2,7 +2,7 @@
     <div class="inv-pagina" wire:poll.{{ $segundosDeSondeo }}s>
         <section class="inv-cultivo">
             <div>
-                <h2>{{ $zona?->cultivo ?? 'Sin zona registrada' }}</h2>
+                <h2>{{ $invernadero?->cultivo ?? 'Sin cultivo registrado' }}</h2>
                 <strong>Rango ideal: {{ $sensores['temperatura_aire']->rango() }}</strong>
                 <div class="inv-cultivo-nodo">
                     <x-inv.insignia :icono="$nodo->enLinea ? 'wifi' : 'wifi-off'" :tono="$nodo->enLinea ? 'ok' : 'neutro'">

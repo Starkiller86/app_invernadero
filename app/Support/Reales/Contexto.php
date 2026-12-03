@@ -2,24 +2,23 @@
 
 namespace App\Support\Reales;
 
+use App\Models\Invernadero\Cultivo;
+use App\Models\Invernadero\Grupo;
 use App\Models\Invernadero\Sensor;
 use App\Models\Invernadero\Umbral;
 use App\Models\Invernadero\Usuario;
 use App\Models\Invernadero\Zona;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Str;
+use Illuminate\Support\Collection;
 
 /**
- * Grupo, zona y sensores de la petición actual. Se consultan una sola vez por petición.
+ * Grupo, cultivo y sensores de la petición actual. Se consultan una sola vez por petición.
  */
 final class Contexto
 {
-    private const string SESION = 'invernadero.zona';
-
     /**
-     * @var Collection<int, Zona>|null
+     * @var Collection<int, Cultivo>|null
      */
-    private ?Collection $zonas = null;
+    private ?Collection $cultivos = null;
 
     /**
      * @var Collection<int, Sensor>|null
@@ -46,33 +45,38 @@ final class Contexto
         return (int) auth()->id();
     }
 
-    /**
-     * @return Collection<int, Zona>
-     */
-    public function zonas(): Collection
+    public function grupo(): ?Grupo
     {
-        return $this->zonas ??= Zona::query()
-            ->with(['cultivo', 'grupo'])
+        $usuario = auth()->user();
+
+        return $usuario instanceof Usuario ? $usuario->grupo : null;
+    }
+
+    /**
+     * Cultivos sembrados en el invernadero. Las zonas de la base solo indican qué cultivo hay.
+     *
+     * @return Collection<int, Cultivo>
+     */
+    public function cultivos(): Collection
+    {
+        return $this->cultivos ??= Zona::query()
+            ->with('cultivo')
             ->where('grupo_id', $this->grupoId())
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->pluck('cultivo')
+            ->filter()
+            ->unique('id')
+            ->values();
     }
 
-    public function zona(): ?Zona
+    public function cultivo(): ?Cultivo
     {
-        return $this->zonas()->firstWhere('id', (int) session(self::SESION)) ?? $this->zonas()->first();
-    }
-
-    public function elegirZona(int $id): void
-    {
-        if ($this->zonas()->contains('id', $id)) {
-            session([self::SESION => $id]);
-            $this->olvidar();
-        }
+        return $this->cultivos()->first();
     }
 
     /**
-     * Sensores activos de la zona, con su magnitud, dispositivo y última lectura.
+     * Sensores activos del invernadero, con su magnitud, dispositivo y última lectura.
      *
      * @return Collection<int, Sensor>
      */
@@ -82,13 +86,13 @@ final class Contexto
             ->with(['magnitud', 'dispositivo', 'lecturaActual'])
             ->where('grupo_id', $this->grupoId())
             ->where('activo', true)
-            ->whereRelation('dispositivo', 'zona_id', $this->zona()?->id)
+            ->has('dispositivo')
             ->orderBy('id')
             ->get();
     }
 
     /**
-     * Umbrales del cultivo de la zona.
+     * Umbrales del cultivo del invernadero.
      *
      * @return Collection<int, Umbral>
      */
@@ -97,18 +101,13 @@ final class Contexto
         return $this->umbrales ??= Umbral::query()
             ->with(['magnitud', 'editor', 'creador'])
             ->where('grupo_id', $this->grupoId())
-            ->where('cultivo_id', $this->zona()?->cultivo_id)
+            ->where('cultivo_id', $this->cultivo()?->id)
             ->get();
     }
 
     public function umbral(string $magnitud): ?Umbral
     {
         return $this->umbrales()->first(fn (Umbral $umbral): bool => $umbral->magnitud?->codigo === $magnitud);
-    }
-
-    public function cultivo(): string
-    {
-        return Str::before($this->zona()?->cultivo?->nombre ?? 'Sin cultivo asignado', ' (');
     }
 
     public function olvidar(): void

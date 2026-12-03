@@ -1,8 +1,8 @@
-@inject('zonas', 'App\Contracts\Invernadero\ZonasRepository')
+@inject('invernadero', 'App\Contracts\Invernadero\InvernaderoRepository')
 
 <header class="inv-encabezado">
     <div>
-        <p class="inv-ceja">{{ mb_strtoupper('Invernadero – ' . ($zonas->activa()?->cultivo ?? 'sin zona')) }}</p>
+        <p class="inv-ceja">{{ mb_strtoupper('Invernadero – ' . ($invernadero->actual()?->cultivo ?? 'sin cultivo')) }}</p>
         <h1>{{ $titulo }}</h1>
         <p>{{ $descripcion }}</p>
     </div>

@@ -4,6 +4,7 @@ namespace App\Support\Reales;
 
 use App\Contracts\Invernadero\UmbralesRepository;
 use App\Data\Umbrales;
+use App\Models\Invernadero\Cultivo;
 use App\Models\Invernadero\Magnitud;
 use App\Models\Invernadero\Umbral;
 use App\Support\Reloj;
@@ -50,14 +51,11 @@ final class UmbralesReales implements UmbralesRepository
         return new Umbrales(18, 28, 65, 85, 15000, null, null, 65000, 60, 80, 500, 1200);
     }
 
+    /**
+     * La configuración es única para todo el invernadero.
+     */
     public function guardar(Umbrales $umbrales): void
     {
-        $zona = $this->contexto->zona();
-
-        if ($zona?->cultivo_id === null) {
-            return;
-        }
-
         $limites = [
             'TEMP' => [$umbrales->temperaturaMinima, $umbrales->temperaturaMaxima],
             'HUM_SUELO' => [$umbrales->humedadMinima, $umbrales->humedadMaxima],
@@ -66,21 +64,24 @@ final class UmbralesReales implements UmbralesRepository
             'CO2' => [$umbrales->co2Minimo, $umbrales->co2Maximo],
         ];
 
-        $filas = Magnitud::query()
+        $magnitudes = Magnitud::query()
             ->whereIn('codigo', array_keys($limites))
             ->get()
-            ->filter(fn (Magnitud $magnitud): bool => ! in_array(null, $limites[$magnitud->codigo], true))
-            ->map(fn (Magnitud $magnitud): array => [
-                'cultivo_id' => $zona->cultivo_id,
+            ->filter(fn (Magnitud $magnitud): bool => ! in_array(null, $limites[$magnitud->codigo], true));
+
+        $filas = $this->contexto->cultivos()->flatMap(
+            fn (Cultivo $cultivo): array => $magnitudes->map(fn (Magnitud $magnitud): array => [
+                'cultivo_id' => $cultivo->id,
                 'magnitud_id' => $magnitud->id,
-                'grupo_id' => $zona->grupo_id,
+                'grupo_id' => $this->contexto->grupoId(),
                 'minimo' => $limites[$magnitud->codigo][0],
                 'maximo' => $limites[$magnitud->codigo][1],
                 'creado_por' => $this->contexto->usuarioId(),
                 'editado_por' => $this->contexto->usuarioId(),
                 'editado_en' => Reloj::ahora(),
                 'eliminado' => false,
-            ]);
+            ])->all(),
+        );
 
         Umbral::query()->upsert(
             $filas->values()->all(),

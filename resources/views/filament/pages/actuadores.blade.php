@@ -5,7 +5,7 @@
         </x-inv.aviso>
 
         @if ($actuadores->isEmpty())
-            <x-inv.sin-datos>No hay actuadores registrados en esta zona.</x-inv.sin-datos>
+            <x-inv.sin-datos>No hay actuadores registrados en el invernadero.</x-inv.sin-datos>
         @endif
 
         <div class="inv-rejilla-3">

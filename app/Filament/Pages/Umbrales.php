@@ -2,9 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Contracts\Invernadero\InvernaderoRepository;
 use App\Contracts\Invernadero\LecturasRepository;
 use App\Contracts\Invernadero\UmbralesRepository;
-use App\Contracts\Invernadero\ZonasRepository;
 use App\Data\Sensor;
 use App\Data\Umbrales as UmbralesCultivo;
 use App\Filament\Concerns\TieneEncabezado;
@@ -101,8 +101,8 @@ class Umbrales extends Page
     {
         Gate::authorize('operar-invernadero');
 
-        if (app(ZonasRepository::class)->activa() === null) {
-            Notification::make()->title('No hay una zona registrada')->warning()->send();
+        if (app(InvernaderoRepository::class)->actual()?->cultivo === null) {
+            Notification::make()->title('No hay un cultivo registrado')->warning()->send();
 
             return;
         }
@@ -164,7 +164,7 @@ class Umbrales extends Page
         return [
             'umbrales' => $umbrales->actuales(),
             'recomendados' => $umbrales->recomendados(),
-            'zona' => app(ZonasRepository::class)->activa(),
+            'invernadero' => app(InvernaderoRepository::class)->actual(),
             'puedeOperar' => Gate::allows('operar-invernadero'),
         ];
     }

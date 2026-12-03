@@ -108,10 +108,10 @@ final class ActuadoresReales implements ActuadoresRepository
 
     public function historial(int $limite): Collection
     {
-        $deLaZona = fn (Builder $consulta): Builder => $consulta->whereIn('actuador_id', $this->todos()->keys());
+        $delInvernadero = fn (Builder $consulta): Builder => $consulta->whereIn('actuador_id', $this->todos()->keys());
 
         $comandos = ComandoActuador::query()
-            ->tap($deLaZona)
+            ->tap($delInvernadero)
             ->with(['actuador', 'usuario'])
             ->latest('id')
             ->limit($limite)
@@ -133,7 +133,7 @@ final class ActuadoresReales implements ActuadoresRepository
             ));
 
         $modos = CambioModo::query()
-            ->tap($deLaZona)
+            ->tap($delInvernadero)
             ->with(['actuador', 'usuario'])
             ->latest('id')
             ->limit($limite)
@@ -187,7 +187,7 @@ final class ActuadoresReales implements ActuadoresRepository
     {
         return ActuadorModelo::query()
             ->where('grupo_id', $this->contexto->grupoId())
-            ->whereRelation('dispositivo', 'zona_id', $this->contexto->zona()?->id);
+            ->has('dispositivo');
     }
 
     private function convertir(ActuadorModelo $actuador): Actuador

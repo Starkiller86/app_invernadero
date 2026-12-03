@@ -5,13 +5,13 @@
 
 <x-filament-panels::page>
     <div class="inv-pagina">
-        <div class="inv-tarjeta inv-zona-resumen">
+        <div class="inv-tarjeta inv-invernadero-resumen">
             <div class="inv-fila">
                 <div class="inv-identidad">
                     <span class="inv-mosaico inv-mosaico-suave">@svg('inv-house')</span>
                     <div>
-                        <h2>{{ $zona?->invernadero ?? $sinDatos }}</h2>
-                        <small>UTEQ · Querétaro, México · {{ $zona?->nombre ?? 'Sin zonas registradas' }}</small>
+                        <h2>{{ $invernadero?->nombre ?? $sinDatos }}</h2>
+                        <small>UTEQ · Querétaro, México · {{ $invernadero?->cultivo ?? 'Sin cultivo registrado' }}</small>
                     </div>
                 </div>
                 <x-inv.insignia :icono="$todosEnLinea ? 'circle-check' : 'wifi-off'" :tono="$todosEnLinea ? 'ok' : 'neutro'">
@@ -78,7 +78,7 @@
                         </p>
                     </x-filament::section>
                 @empty
-                    <x-inv.sin-datos>No hay dispositivos registrados en esta zona.</x-inv.sin-datos>
+                    <x-inv.sin-datos>No hay dispositivos registrados en el invernadero.</x-inv.sin-datos>
                 @endforelse
             </div>
 

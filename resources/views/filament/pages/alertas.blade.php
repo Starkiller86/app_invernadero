@@ -30,10 +30,10 @@
                 </div>
 
                 @if (! $hayLecturas)
-                    <x-inv.sin-datos>No se reciben lecturas actuales de esta zona.</x-inv.sin-datos>
+                    <x-inv.sin-datos>No se reciben lecturas actuales del invernadero.</x-inv.sin-datos>
                 @elseif ($todoEnRango)
                     <x-inv.aviso icono="circle-check" class="inv-aviso-compacto">
-                        Todas las lecturas actuales de la zona están en rango.
+                        Todas las lecturas actuales del invernadero están en rango.
                     </x-inv.aviso>
                 @else
                     <x-inv.aviso icono="triangle-alert" class="inv-aviso-compacto">

@@ -92,6 +92,14 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(self._inserts(conn), [(1, 7, 1, "encender", 300, 7, 1)])
         self.assertTrue(conn.committed)
 
+    def test_rules_cover_the_whole_greenhouse(self) -> None:
+        conn = _Connection([[_actuator()], SOIL_DRY, None])
+        run_automation(conn, 4)
+        for sql, params in conn.cur.executed[:2]:
+            self.assertEqual(params, (4,))
+            self.assertIn("grupo_id = %s", sql)
+            self.assertNotIn("zona_id = %s", sql)
+
     def test_expired_order_is_renewed_until_recovery(self) -> None:
         last = {"accion": "encender", "estado": "ejecutado", "vencida": True, "reciente": False}
         conn = _Connection([[_actuator(estado="encendido")], SOIL_DEADBAND, last])

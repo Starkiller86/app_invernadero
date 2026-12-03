@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * `valor` es nulo si nunca llegó una lectura; `vigente` es falso si la última ya es antigua.
+ * `cantidad` son los sensores físicos que miden el dato y `enviando`, los que tienen lectura actual.
  */
 final readonly class Sensor
 {
@@ -28,7 +29,8 @@ final readonly class Sensor
         public bool $opcional = false,
         public ?CarbonImmutable $fecha = null,
         public bool $vigente = true,
-        public string $dispositivo = '',
+        public int $cantidad = 1,
+        public int $enviando = 1,
     ) {}
 
     public function disponible(): bool

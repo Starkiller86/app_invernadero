@@ -8,14 +8,14 @@ use Illuminate\Support\Collection;
 interface DispositivosRepository
 {
     /**
-     * Nodos de la zona activa.
+     * Nodos del invernadero.
      *
      * @return Collection<int, Nodo>
      */
     public function nodos(): Collection;
 
     /**
-     * Nodo principal de la zona activa.
+     * Nodo principal del invernadero.
      */
     public function nodo(): Nodo;
 

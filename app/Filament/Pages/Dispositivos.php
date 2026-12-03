@@ -3,8 +3,8 @@
 namespace App\Filament\Pages;
 
 use App\Contracts\Invernadero\DispositivosRepository;
+use App\Contracts\Invernadero\InvernaderoRepository;
 use App\Contracts\Invernadero\LecturasRepository;
-use App\Contracts\Invernadero\ZonasRepository;
 use App\Data\Sensor;
 use App\Filament\Concerns\TieneEncabezado;
 use App\Support\Reloj;
@@ -31,7 +31,7 @@ class Dispositivos extends Page implements HasTable
 
     protected static ?int $navigationSort = 6;
 
-    protected static ?string $title = 'Zona y dispositivos';
+    protected static ?string $title = 'Invernadero y dispositivos';
 
     protected ?string $subheading = 'Del sensor al dato: conoce la salud de tu conexión.';
 
@@ -84,7 +84,7 @@ class Dispositivos extends Page implements HasTable
                     Notification::make()
                         ->title($enLinea ? 'Los nodos ESP32 están en línea' : 'Hay nodos ESP32 sin conexión reciente')
                         ->body(($enLinea
-                            ? ($esSimulada ? 'Conexión simulada: 6 sensores enviando datos.' : 'Se recibió información reciente de todos los nodos de la zona.')
+                            ? ($esSimulada ? 'Conexión simulada: 6 sensores enviando datos.' : 'Se recibió información reciente de todos los nodos del invernadero.')
                             : 'Se conserva la última lectura con su hora.').$servidor)
                         ->status($enLinea ? 'success' : 'danger')
                         ->send();
@@ -101,12 +101,12 @@ class Dispositivos extends Page implements HasTable
         $sensores = app(LecturasRepository::class)->sensores();
 
         return [
-            'zona' => app(ZonasRepository::class)->activa(),
+            'invernadero' => app(InvernaderoRepository::class)->actual(),
             'nodos' => $nodos,
             'nodo' => app(DispositivosRepository::class)->nodo(),
             'enLinea' => $nodos->where('enLinea', true)->count(),
-            'totalSensores' => $sensores->whereNotNull('valor')->count(),
-            'sensoresActivos' => $sensores->filter(fn (Sensor $sensor): bool => $sensor->disponible())->count(),
+            'totalSensores' => $sensores->whereNotNull('valor')->sum('cantidad'),
+            'sensoresActivos' => $sensores->filter(fn (Sensor $sensor): bool => $sensor->disponible())->sum('enviando'),
             'ahora' => Reloj::ahora(),
         ];
     }

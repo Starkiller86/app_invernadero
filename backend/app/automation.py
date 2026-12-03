@@ -1,4 +1,4 @@
-"""Reglas automáticas: comparan las lecturas de la zona con los umbrales y encolan órdenes."""
+"""Reglas automáticas: comparan las lecturas del invernadero con los umbrales y encolan órdenes."""
 
 import logging
 
@@ -58,7 +58,7 @@ def is_on(estado: str, last_action: str | None) -> bool:
     return estado == "encendido"
 
 
-def _apply_rules(cur: psycopg.Cursor, zona_id: int) -> None:
+def _apply_rules(cur: psycopg.Cursor, grupo_id: int) -> None:
     cur.execute(
         """
         SELECT
@@ -71,12 +71,12 @@ def _apply_rules(cur: psycopg.Cursor, zona_id: int) -> None:
             ) AS usuario_id
         FROM actuador act
         JOIN dispositivo d ON act.dispositivo_id = d.id
-        WHERE d.zona_id = %s AND act.modo = 'automatico'
+        WHERE act.grupo_id = %s AND act.modo = 'automatico'
           AND act.eliminado = FALSE AND d.eliminado = FALSE
         ORDER BY act.id
         FOR UPDATE OF act
         """,
-        (zona_id,),
+        (grupo_id,),
     )
     actuators = cur.fetchall()
     if not actuators:
@@ -89,15 +89,16 @@ def _apply_rules(cur: psycopg.Cursor, zona_id: int) -> None:
         JOIN sensor s ON la.sensor_id = s.id
         JOIN magnitud m ON s.magnitud_id = m.id
         JOIN dispositivo d ON s.dispositivo_id = d.id
-        JOIN zona z ON d.zona_id = z.id
+        LEFT JOIN zona z ON d.zona_id = z.id
         LEFT JOIN umbral u ON (
             u.cultivo_id = z.cultivo_id AND u.magnitud_id = m.id AND u.eliminado = FALSE
         )
-        WHERE z.id = %s AND s.activo = TRUE AND s.eliminado = FALSE AND la.eliminado = FALSE
+        WHERE s.grupo_id = %s AND s.activo = TRUE AND s.eliminado = FALSE AND la.eliminado = FALSE
+          AND d.eliminado = FALSE
           AND la.fecha_hora >= NOW() - GREATEST(3 * d.intervalo_seg, 120) * INTERVAL '1 second'
         GROUP BY m.codigo
         """,
-        (zona_id,),
+        (grupo_id,),
     )
     readings = {row["codigo"]: row for row in cur.fetchall()}
 
@@ -183,14 +184,12 @@ def _apply_rule(cur: psycopg.Cursor, actuator: dict, readings: dict[str, dict]) 
     )
 
 
-def run_automation(conn: psycopg.Connection, zona_id: int | None) -> None:
-    """Aplica las reglas de la zona. Un fallo aquí no afecta a las lecturas ya guardadas."""
-    if zona_id is None:
-        return
+def run_automation(conn: psycopg.Connection, grupo_id: int) -> None:
+    """Aplica las reglas de todo el invernadero. Un fallo aquí no afecta a las lecturas ya guardadas."""
     try:
         with conn.cursor() as cur:
-            _apply_rules(cur, zona_id)
+            _apply_rules(cur, grupo_id)
         conn.commit()
     except Exception:
-        logger.exception("No se pudieron aplicar las reglas automáticas de la zona %s.", zona_id)
+        logger.exception("No se pudieron aplicar las reglas automáticas del grupo %s.", grupo_id)
         conn.rollback()

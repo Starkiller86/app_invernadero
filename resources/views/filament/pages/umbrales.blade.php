@@ -5,8 +5,8 @@
                 <div class="inv-identidad">
                     <span class="inv-mosaico inv-mosaico-suave">@svg('inv-sprout')</span>
                     <div>
-                        <h2>{{ $zona?->cultivo ?? 'Sin zona registrada' }}</h2>
-                        <small>{{ $zona?->invernadero ?? \App\Data\Sensor::SIN_DATOS }} · Aplica a todo el cultivo</small>
+                        <h2>{{ $invernadero?->cultivo ?? 'Sin cultivo registrado' }}</h2>
+                        <small>{{ $invernadero?->nombre ?? \App\Data\Sensor::SIN_DATOS }} · Aplica a todo el cultivo</small>
                     </div>
                 </div>
 

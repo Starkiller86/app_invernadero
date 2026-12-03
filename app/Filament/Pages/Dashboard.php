@@ -5,8 +5,8 @@ namespace App\Filament\Pages;
 use App\Contracts\Invernadero\ActuadoresRepository;
 use App\Contracts\Invernadero\AlertasRepository;
 use App\Contracts\Invernadero\DispositivosRepository;
+use App\Contracts\Invernadero\InvernaderoRepository;
 use App\Contracts\Invernadero\LecturasRepository;
-use App\Contracts\Invernadero\ZonasRepository;
 use App\Data\Sensor;
 use App\Filament\Concerns\ControlaActuadores;
 use App\Filament\Concerns\TieneEncabezado;
@@ -80,7 +80,7 @@ class Dashboard extends DashboardBase
             'ahora' => $ahora,
             'sensores' => $sensores,
             'segundosDeSondeo' => $this->segundosDeSondeo(),
-            'zona' => app(ZonasRepository::class)->activa(),
+            'invernadero' => app(InvernaderoRepository::class)->actual(),
             'disponibles' => $disponibles->count(),
             'enRango' => $disponibles->filter(fn (Sensor $sensor): bool => $sensor->estaEnRango())->count(),
             'tendencias' => $lecturas

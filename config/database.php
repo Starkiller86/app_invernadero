@@ -101,8 +101,8 @@ return [
         ],
 
         /*
-         * Base del invernadero en Supabase. Usa las mismas variables que el backend FastAPI
-         * y no la modifican las migraciones de Laravel. Requiere el "Session pooler".
+         * Base del invernadero en Supabase, que también guarda las tablas de Laravel. Usa las
+         * mismas variables que el backend FastAPI. Requiere el "Session pooler".
          */
         'invernadero' => [
             'driver' => 'pgsql',

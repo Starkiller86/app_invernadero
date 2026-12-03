@@ -1,6 +1,6 @@
 # Invernadero Inteligente
 
-Panel hecho con Filament. Muestra datos simulados o los reales de Supabase, según `INVERNADERO_FUENTE`. SQLite guarda las tablas base de Laravel (sesión, caché y colas) y la cuenta de demostración.
+Panel hecho con Filament. Muestra datos simulados o los reales de Supabase, según `INVERNADERO_FUENTE`. Con `DB_CONNECTION=invernadero`, las tablas de Laravel (sesión, caché y colas) también están en Supabase.
 
 ## Puesta en marcha
 
@@ -8,9 +8,11 @@ Panel hecho con Filament. Muestra datos simulados o los reales de Supabase, seg�
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate --seed
+php artisan migrate
 php artisan serve
 ```
+
+Antes de `migrate`, escribe en `.env` las credenciales de Supabase (ver "Datos reales"). Para probar sin Supabase, usa `DB_CONNECTION=sqlite` y `php artisan migrate --seed`.
 
 Cuenta de demostración, solo con datos simulados y en entorno `local` o `testing`: `ana.villalobos@uteq.edu.mx` / `invernadero`.
 
@@ -30,7 +32,7 @@ ESP32 --HTTP--> FastAPI (backend/) --> Supabase <-- Laravel / Filament
 **No ejecutes `backend/supabase_02_seed_data.sql` sobre una base con datos reales: empieza borrando todas las tablas.**
 
 - Las pantallas usan las interfaces de `app/Contracts/Invernadero`. Las implementaciones están en `app/Support/Reales` y `app/Support/Simulados`.
-- Las migraciones de Laravel no modifican Supabase: su esquema está en `backend/supabase_0*.sql`. Si cambia, actualiza también `tests/ConDatosReales.php`.
+- `php artisan migrate` crea en Supabase las tablas de Laravel, las protege con RLS y une las zonas en un solo invernadero. `migrate:fresh`, `migrate:rollback` y similares están bloqueados con esa conexión. El esquema del invernadero está en `backend/supabase_0*.sql`. Si cambia, actualiza también `tests/ConDatosReales.php`.
 - Sin lecturas durante 3 intervalos del dispositivo (mínimo 2 minutos), la app muestra "No hay información disponible".
 - Las reglas del modo Automático están en `backend/app/automation.py`. El ESP32 debe respetar `duracion_seg`, que limita el tiempo encendido.
 

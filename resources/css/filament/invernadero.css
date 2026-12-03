@@ -210,7 +210,7 @@
     scrollbar-color: var(--inv-verde) transparent;
 }
 
-.inv-zona {
+.inv-ubicacion {
     display: grid;
     gap: 7px;
     padding: 14px;
@@ -220,11 +220,11 @@
     line-height: 1.4;
 }
 
-.inv-zona span:first-child {
+.inv-ubicacion span:first-child {
     font-size: 10px;
 }
 
-.inv-zona strong {
+.inv-ubicacion strong {
     font-size: 14px;
     font-weight: 700;
 }
@@ -1404,7 +1404,7 @@
 
 /* Dispositivos */
 
-.inv-zona-resumen {
+.inv-invernadero-resumen {
     display: grid;
     gap: 22px;
     padding: 28px;
@@ -1926,19 +1926,7 @@
     }
 }
 
-/* Datos reales: zona elegida y avisos sin información */
-.inv-zona select {
-    width: 100%;
-    padding: 6px 28px 6px 8px;
-    border: 1px solid var(--inv-claro);
-    border-radius: 8px;
-    background-color: var(--inv-verde);
-    color: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    text-overflow: ellipsis;
-}
-
+/* Datos reales: avisos sin información */
 .inv-sin-datos {
     display: flex;
     align-items: flex-start;

@@ -37,23 +37,24 @@ final class LecturasReales implements LecturasRepository
     public function __construct(private readonly Contexto $contexto) {}
 
     /**
-     * Incluye siempre las magnitudes del diseño: sin sensor en la zona, quedan sin información.
+     * Un dato por magnitud. Incluye siempre las del diseño: sin sensor, quedan sin información.
      */
     public function sensores(): Collection
     {
+        $codigos = collect(self::MAGNITUDES)->mapWithKeys(fn (array $magnitud, string $codigo): array => [$magnitud[0] => $codigo]);
         $porClave = $this->porClave();
 
-        return collect(self::MAGNITUDES)
-            ->mapWithKeys(fn (array $magnitud, string $codigo): array => [
-                $magnitud[0] => $porClave->get($magnitud[0]) ?? $codigo,
-            ])
-            ->union($porClave)
-            ->map(fn (SensorModelo|string $sensor, string $clave): Sensor => $this->convertir($clave, $sensor));
+        return $codigos
+            ->union($porClave->map(fn (Collection $sensores): string => $this->codigo($sensores->first())))
+            ->map(fn (string $codigo, string $clave): Sensor => $this->convertir($clave, $codigo, $porClave->get($clave, collect())));
     }
 
+    /**
+     * Cada sensor pesa lo mismo en el tramo, aunque haya enviado más lecturas que los demás.
+     */
     public function series(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta, string $agrupar): Collection
     {
-        $claves = $this->ids($sensores)->flip();
+        $claves = $this->clavesPorId($sensores);
         $tramo = $this->tramo($agrupar);
 
         $promedios = $this->consulta($sensores, $desde, $hasta)
@@ -65,9 +66,9 @@ final class LecturasReales implements LecturasRepository
             ->groupBy(fn (object $fila): string => $claves[$fila->sensor_id]);
 
         return collect($sensores)->mapWithKeys(fn (string $clave): array => [
-            $clave => $promedios->get($clave, collect())->mapWithKeys(
-                fn (object $fila): array => [$fila->tramo => (float) $fila->promedio],
-            ),
+            $clave => $promedios->get($clave, collect())
+                ->groupBy('tramo')
+                ->map(fn (Collection $filas): float => (float) $filas->avg('promedio')),
         ]);
     }
 
@@ -99,7 +100,7 @@ final class LecturasReales implements LecturasRepository
 
     public function pagina(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta, int $pagina, int $porPagina): LengthAwarePaginator
     {
-        $claves = $this->ids($sensores)->flip();
+        $claves = $this->clavesPorId($sensores);
 
         return $this->consulta($sensores, $desde, $hasta)
             ->orderByDesc('fecha_hora')
@@ -110,7 +111,7 @@ final class LecturasReales implements LecturasRepository
 
     public function recorrer(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta): iterable
     {
-        $claves = $this->ids($sensores)->flip();
+        $claves = $this->clavesPorId($sensores);
 
         return $this->consulta($sensores, $desde, $hasta)
             ->lazyByIdDesc(2000)
@@ -133,7 +134,7 @@ final class LecturasReales implements LecturasRepository
     public function primerDia(): CarbonImmutable
     {
         $primera = LecturaModelo::query()
-            ->whereIn('sensor_id', $this->contexto->sensores()->modelKeys())
+            ->whereIn('sensor_id', $this->contexto->sensores()->pluck('id'))
             ->min('fecha_hora');
 
         return $primera === null
@@ -142,62 +143,78 @@ final class LecturasReales implements LecturasRepository
     }
 
     /**
-     * El primer sensor de cada magnitud usa la clave del diseño; los siguientes agregan su id.
-     *
-     * @return Collection<string, SensorModelo>
+     * @return Collection<string, Collection<int, SensorModelo>>
      */
     private function porClave(): Collection
     {
-        $porClave = collect();
+        return $this->contexto->sensores()->groupBy(function (SensorModelo $sensor): string {
+            $codigo = $this->codigo($sensor);
 
-        foreach ($this->contexto->sensores() as $sensor) {
-            $codigo = $sensor->magnitud?->codigo ?? 'SENSOR';
-            $clave = self::MAGNITUDES[$codigo][0] ?? Str::slug($codigo, '_');
-
-            $porClave->put($porClave->has($clave) ? "{$clave}_{$sensor->id}" : $clave, $sensor);
-        }
-
-        return $porClave;
+            return self::MAGNITUDES[$codigo][0] ?? Str::slug($codigo, '_');
+        })->toBase();
     }
 
-    private function convertir(string $clave, SensorModelo|string $sensor): Sensor
+    private function codigo(SensorModelo $sensor): string
     {
-        $codigo = is_string($sensor) ? $sensor : ($sensor->magnitud?->codigo ?? 'SENSOR');
-        $modelo = is_string($sensor) ? null : $sensor;
-        $nombreBase = $modelo?->magnitud?->nombre ?? $codigo;
-        [, $nombre, $nombreCorto, $unidad, $decimales, $icono, $color] = self::MAGNITUDES[$codigo]
-            ?? [$clave, $nombreBase, $nombreBase, $modelo?->magnitud?->unidad ?? '', 1, 'radio', '#6a784d'];
+        return $sensor->magnitud?->codigo ?? 'SENSOR';
+    }
 
-        // Los sensores repetidos en la zona se distinguen por su código.
-        if ($modelo !== null && Str::endsWith($clave, "_{$modelo->id}")) {
-            $nombre .= " · {$modelo->codigo}";
-            $nombreCorto .= " · {$modelo->codigo}";
-        }
+    /**
+     * El valor es el promedio de los sensores con lectura actual. Si ninguno la tiene, se conserva
+     * la lectura más reciente con su fecha.
+     *
+     * @param  Collection<int, SensorModelo>  $sensores
+     */
+    private function convertir(string $clave, string $codigo, Collection $sensores): Sensor
+    {
+        $magnitud = $sensores->first()?->magnitud;
+        $nombreBase = $magnitud?->nombre ?? $codigo;
+        [, $nombre, $nombreCorto, $unidad, $decimales, $icono, $color] = self::MAGNITUDES[$codigo]
+            ?? [$clave, $nombreBase, $nombreBase, '', 1, 'radio', '#6a784d'];
 
         $umbral = $this->contexto->umbral($codigo);
-        $actual = $modelo?->lecturaActual;
-        $vigente = $actual !== null
-            && $actual->fecha_hora >= Reloj::ahora()->subSeconds($modelo->dispositivo->toleranciaSegundos());
-        $anterior = $vigente ? $this->haceUnaHora()->get($modelo->id) : null;
+        $conLectura = $sensores->filter(fn (SensorModelo $sensor): bool => $sensor->lecturaActual !== null);
+        $vigentes = $conLectura->filter(
+            fn (SensorModelo $sensor): bool => $sensor->lecturaActual->fecha_hora >= Reloj::ahora()->subSeconds($sensor->dispositivo->toleranciaSegundos()),
+        );
+        $ultima = $conLectura->sortByDesc('lecturaActual.fecha_hora')->first()?->lecturaActual;
+        $cambio = $vigentes
+            ->filter(fn (SensorModelo $sensor): bool => $this->haceUnaHora()->has($sensor->id))
+            ->avg(fn (SensorModelo $sensor): float => $sensor->lecturaActual->valor - $this->haceUnaHora()[$sensor->id]);
 
         return new Sensor(
             $clave,
             $nombre,
             $nombreCorto,
-            $modelo === null ? 'Sin sensor en esta zona' : ($modelo->modelo ?: $modelo->codigo),
-            $modelo?->magnitud?->unidad ?? $unidad,
+            $this->tipo($sensores),
+            $magnitud?->unidad ?? $unidad,
             $decimales,
             $icono,
             $color,
-            $actual?->valor,
-            $anterior === null ? null : round($actual->valor - $anterior, $decimales),
+            $vigentes->avg('lecturaActual.valor') ?? $ultima?->valor,
+            $cambio === null ? null : round($cambio, $decimales),
             $umbral?->minimo,
             $umbral?->maximo,
             'Ideal',
-            fecha: $actual?->fecha_hora,
-            vigente: $vigente,
-            dispositivo: $modelo?->dispositivo->nombre ?? '',
+            fecha: $ultima?->fecha_hora,
+            vigente: $vigentes->isNotEmpty(),
+            cantidad: $sensores->count(),
+            enviando: $vigentes->count(),
         );
+    }
+
+    /**
+     * @param  Collection<int, SensorModelo>  $sensores
+     */
+    private function tipo(Collection $sensores): string
+    {
+        if ($sensores->isEmpty()) {
+            return 'Sin sensor registrado';
+        }
+
+        $modelos = $sensores->map(fn (SensorModelo $sensor): string => $sensor->modelo ?: $sensor->codigo)->unique()->implode(', ');
+
+        return $modelos.($sensores->count() > 1 ? " · Promedio de {$sensores->count()} sensores" : '');
     }
 
     /**
@@ -210,7 +227,7 @@ final class LecturasReales implements LecturasRepository
         $ahora = Reloj::ahora();
 
         return $this->haceUnaHora ??= LecturaModelo::query()
-            ->whereIn('sensor_id', $this->contexto->sensores()->modelKeys())
+            ->whereIn('sensor_id', $this->contexto->sensores()->pluck('id'))
             ->whereBetween('fecha_hora', [$ahora->subMinutes(70), $ahora->subMinutes(50)])
             ->selectRaw('sensor_id, avg(valor) as promedio')
             ->groupBy('sensor_id')
@@ -221,11 +238,16 @@ final class LecturasReales implements LecturasRepository
 
     /**
      * @param  array<int, string>  $claves
-     * @return Collection<string, int>
+     * @return Collection<int, string>
      */
-    private function ids(array $claves): Collection
+    private function clavesPorId(array $claves): Collection
     {
-        return $this->porClave()->only($claves)->map(fn (SensorModelo $sensor): int => $sensor->id);
+        return $this->porClave()
+            ->only($claves)
+            ->flatMap(fn (Collection $sensores, string $clave): array => $sensores
+                ->map(fn (SensorModelo $sensor): array => ['id' => $sensor->id, 'clave' => $clave])
+                ->all())
+            ->pluck('clave', 'id');
     }
 
     /**
@@ -235,7 +257,7 @@ final class LecturasReales implements LecturasRepository
     private function consulta(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta): Builder
     {
         return LecturaModelo::query()
-            ->whereIn('sensor_id', $this->ids($sensores)->values())
+            ->whereIn('sensor_id', $this->clavesPorId($sensores)->keys())
             ->where('fecha_hora', '>', $desde)
             ->where('fecha_hora', '<=', $hasta);
     }
