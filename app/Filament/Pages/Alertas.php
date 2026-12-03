@@ -8,10 +8,11 @@ use App\Data\Alerta;
 use App\Data\Sensor;
 use App\Enums\NivelAlerta;
 use App\Filament\Concerns\TieneEncabezado;
-use App\Support\Simulados\Reloj;
+use App\Support\Reloj;
 use BackedEnum;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 
 class Alertas extends Page
@@ -62,6 +63,8 @@ class Alertas extends Page
 
     public function marcar(string $id, bool $atendida): void
     {
+        Gate::authorize('operar-invernadero');
+
         app(AlertasRepository::class)->marcarAtendida($id, $atendida);
 
         $this->dispatch('refresh-sidebar');
@@ -84,6 +87,7 @@ class Alertas extends Page
     {
         $alertas = app(AlertasRepository::class)->todas();
         $pendientes = $alertas->where('atendida', false);
+        $disponibles = app(LecturasRepository::class)->sensores()->filter(fn (Sensor $sensor): bool => $sensor->disponible());
 
         return [
             'alertas' => $alertas,
@@ -93,9 +97,29 @@ class Alertas extends Page
                 ->when($this->nivel, fn (Collection $lista): Collection => $lista->where('nivel', NivelAlerta::from($this->nivel)))
                 ->when($this->atendidas !== null, fn (Collection $lista): Collection => $lista->where('atendida', $this->atendidas)),
             'criticasPendientes' => $this->criticasPendientes(),
-            'todoEnRango' => app(LecturasRepository::class)->sensores()->every(fn (Sensor $sensor): bool => $sensor->estaEnRango()),
+            'hayLecturas' => $disponibles->isNotEmpty(),
+            'todoEnRango' => $disponibles->every(fn (Sensor $sensor): bool => $sensor->estaEnRango()),
+            'puedeOperar' => Gate::allows('operar-invernadero'),
+            'periodo' => $this->periodo($alertas),
             'ahora' => Reloj::ahora(),
         ];
+    }
+
+    /**
+     * @param  Collection<int, Alerta>  $alertas
+     */
+    private function periodo(Collection $alertas): string
+    {
+        if ($alertas->isEmpty()) {
+            return 'Sin eventos registrados';
+        }
+
+        $reciente = $alertas->first()->fecha;
+        $antigua = $alertas->last()->fecha;
+
+        return $reciente->isSameDay($antigua)
+            ? $reciente->translatedFormat('j \d\e F \d\e Y')
+            : $antigua->translatedFormat('j M Y').' – '.$reciente->translatedFormat('j M Y');
     }
 
     /**

@@ -18,5 +18,7 @@ final readonly class Actuador
         public string $nota,
         public string $reglaTitulo,
         public string $reglaDetalle,
+        public bool $conectado = true,
+        public bool $enviando = false,
     ) {}
 }

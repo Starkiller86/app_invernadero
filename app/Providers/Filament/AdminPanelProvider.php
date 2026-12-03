@@ -51,7 +51,7 @@ class AdminPanelProvider extends PanelProvider
                 Css::make('invernadero', resource_path('css/filament/invernadero.css')),
             ])
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('filament.partials.fuentes'))
-            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn (): View => view('filament.partials.zona'))
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn (): View => view('filament.partials.invernadero'))
             ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn (): View => view('filament.partials.usuario'))
             ->renderHook(PanelsRenderHook::TOPBAR_START, fn (): View => view('filament.partials.ruta'))
             ->renderHook(PanelsRenderHook::TOPBAR_END, fn (): View => view('filament.partials.avisos'))

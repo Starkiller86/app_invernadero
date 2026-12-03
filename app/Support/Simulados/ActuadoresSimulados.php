@@ -8,6 +8,7 @@ use App\Contracts\Invernadero\UmbralesRepository;
 use App\Data\AccionActuador;
 use App\Data\Actuador;
 use App\Enums\ModoActuador;
+use App\Support\Reloj;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 

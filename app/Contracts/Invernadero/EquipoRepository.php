@@ -13,9 +13,19 @@ interface EquipoRepository
      */
     public function miembros(): Collection;
 
-    public function agregar(string $nombre, string $correo, Rol $rol): void;
+    /**
+     * Indica si los miembros son cuentas de acceso con contraseña.
+     */
+    public function gestionaCuentas(): bool;
 
-    public function actualizar(string $id, string $nombre, string $correo, Rol $rol): void;
+    public function correoDisponible(string $correo, ?string $exceptoId = null): bool;
+
+    public function agregar(string $nombre, string $correo, Rol $rol, ?string $contrasena = null): void;
+
+    /**
+     * Sin contraseña conserva la actual.
+     */
+    public function actualizar(string $id, string $nombre, string $correo, Rol $rol, ?string $contrasena = null): void;
 
     public function eliminar(string $id): void;
 }
