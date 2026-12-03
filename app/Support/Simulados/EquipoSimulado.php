@@ -26,12 +26,24 @@ final class EquipoSimulado implements EquipoRepository
         );
     }
 
-    public function agregar(string $nombre, string $correo, Rol $rol): void
+    public function gestionaCuentas(): bool
+    {
+        return false;
+    }
+
+    public function correoDisponible(string $correo, ?string $exceptoId = null): bool
+    {
+        return $this->miembros()
+            ->except($exceptoId === null ? [] : [$exceptoId])
+            ->doesntContain(fn (Miembro $miembro): bool => Str::lower($miembro->correo) === Str::lower($correo));
+    }
+
+    public function agregar(string $nombre, string $correo, Rol $rol, ?string $contrasena = null): void
     {
         $this->guardar([...$this->datos(), (string) Str::ulid() => [$nombre, $correo, $rol->value]]);
     }
 
-    public function actualizar(string $id, string $nombre, string $correo, Rol $rol): void
+    public function actualizar(string $id, string $nombre, string $correo, Rol $rol, ?string $contrasena = null): void
     {
         $datos = $this->datos();
 

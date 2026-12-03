@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Str;
 use Pdo\Mysql;
+use Pdo\Pgsql;
 
 return [
 
@@ -97,6 +98,31 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
+        /*
+         * Base del invernadero en Supabase, que también guarda las tablas de Laravel. Usa las
+         * mismas variables que el backend FastAPI. Requiere el "Session pooler".
+         */
+        'invernadero' => [
+            'driver' => 'pgsql',
+            'url' => env('DATABASE_URL'),
+            'host' => env('DB_HOST', ''),
+            'port' => env('DB_PORT', '5432'),
+            'database' => env('DB_NAME', 'postgres'),
+            'username' => env('DB_USER', 'postgres'),
+            'password' => env('DB_PASS', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => 'require',
+            'timezone' => 'America/Mexico_City',
+            // Sin sentencias preparadas, cada consulta hace un viaje al servidor en lugar de tres.
+            'options' => extension_loaded('pdo_pgsql') ? [
+                PDO::ATTR_TIMEOUT => 8,
+                Pgsql::ATTR_DISABLE_PREPARES => true,
+            ] : [],
         ],
 
         'sqlsrv' => [

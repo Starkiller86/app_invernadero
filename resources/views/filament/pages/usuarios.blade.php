@@ -2,11 +2,11 @@
     <div class="inv-pagina">
         @if ($rolPropio)
             <x-inv.aviso icono="shield-check" :titulo="'Tu sesión tiene permisos de ' . $rolPropio->getLabel()">
-                {{ $rolPropio === \App\Enums\Rol::Administrador ? 'Puedes administrar el equipo y los accesos al Invernadero – Jitomate.' : $rolPropio->descripcion() }}
+                {{ $rolPropio === \App\Enums\Rol::Administrador ? 'Puedes administrar el equipo y los accesos al invernadero.' : $rolPropio->descripcion() }}
             </x-inv.aviso>
         @endif
 
-        <x-filament::section heading="Equipo del invernadero" :description="$miembros->count() . ' usuarios activos · Acceso a una misma zona'">
+        <x-filament::section heading="Equipo del invernadero" :description="$miembros->count() . ' usuarios activos · Acceso al mismo invernadero'">
             <div class="inv-equipo">
                 <div class="inv-opciones">
                     <x-inv.opcion :activa="$this->rol === null" wire:click="filtrarRol(null)">Todos · {{ $miembros->count() }}</x-inv.opcion>
@@ -28,7 +28,7 @@
 
         <div class="inv-titulo">
             <h2>Un rol para cada responsabilidad</h2>
-            <p>Los permisos se aplican a toda la zona de Jitomate</p>
+            <p>Los permisos se aplican a todo el invernadero</p>
         </div>
 
         <div class="inv-rejilla-3">

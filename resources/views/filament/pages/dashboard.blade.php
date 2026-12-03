@@ -1,14 +1,16 @@
 <x-filament-panels::page>
-    <div class="inv-pagina" wire:poll.{{ $nodo->intervaloSegundos }}s>
+    <div class="inv-pagina" wire:poll.{{ $segundosDeSondeo }}s>
         <section class="inv-cultivo">
             <div>
-                <h2>Jitomate</h2>
+                <h2>{{ $invernadero?->cultivo ?? 'Sin cultivo registrado' }}</h2>
                 <strong>Rango ideal: {{ $sensores['temperatura_aire']->rango() }}</strong>
                 <div class="inv-cultivo-nodo">
                     <x-inv.insignia :icono="$nodo->enLinea ? 'wifi' : 'wifi-off'" :tono="$nodo->enLinea ? 'ok' : 'neutro'">
                         Nodo ESP32 · {{ $nodo->enLinea ? 'En línea' : 'Fuera de línea' }}
                     </x-inv.insignia>
-                    <span>Última conexión hace {{ $nodo->segundosDesdeConexion }} s</span>
+                    <span>
+                        {{ $nodo->segundosDesdeConexion === null ? 'Sin conexiones registradas' : 'Última conexión hace ' . \App\Support\Reloj::transcurrido($nodo->segundosDesdeConexion) }}
+                    </span>
                 </div>
             </div>
             @svg('inv-loto', 'inv-dibujo')
@@ -17,10 +19,10 @@
         <div class="inv-fila">
             <div class="inv-titulo">
                 <h2>Condiciones actuales</h2>
-                <p>{{ $ahora->translatedFormat('j M Y · H:i') }} h · {{ $sensores->count() }} sensores conectados</p>
+                <p>{{ $ahora->translatedFormat('j M Y · H:i') }} h · {{ $disponibles }} {{ $disponibles === 1 ? 'sensor conectado' : 'sensores conectados' }}</p>
             </div>
-            <x-inv.insignia icono="circle-check" :tono="$enRango === $sensores->count() ? 'ok' : 'alerta'">
-                {{ $enRango }} de {{ $sensores->count() }} en rango
+            <x-inv.insignia icono="circle-check" :tono="$disponibles === 0 ? 'neutro' : ($enRango === $disponibles ? 'ok' : 'alerta')">
+                {{ $disponibles === 0 ? \App\Data\Sensor::SIN_DATOS : "{$enRango} de {$disponibles} en rango" }}
             </x-inv.insignia>
         </div>
 
@@ -32,15 +34,23 @@
                         @if ($sensor->opcional)
                             <small>Opcional</small>
                         @endif
-                        <i class="inv-punto" aria-hidden="true"></i>
+                        @if ($sensor->disponible())
+                            <i class="inv-punto" aria-hidden="true"></i>
+                        @endif
                     </div>
                     <h3>{{ $sensor->nombre }}</h3>
-                    <p class="inv-sensor-valor">{{ $sensor->formatear(conUnidad: false) }} <span>{{ $sensor->unidad }}</span></p>
+                    @if ($sensor->disponible())
+                        <p class="inv-sensor-valor">{{ $sensor->formatear(conUnidad: false) }} <span>{{ $sensor->unidad }}</span></p>
+                    @else
+                        <x-inv.sin-datos :fecha="$sensor->fecha" />
+                    @endif
                     <div class="inv-fila">
                         <x-inv.minigrafica :valores="$tendencias[$clave]" :color="$sensor->color" />
                         <small>{{ $sensor->cambioFormateado() }}</small>
                     </div>
-                    @if ($sensor->estaEnRango())
+                    @if (! $sensor->disponible())
+                        <x-inv.insignia icono="wifi-off" tono="neutro">Sin lecturas recientes</x-inv.insignia>
+                    @elseif ($sensor->estaEnRango())
                         <x-inv.insignia icono="check">En rango</x-inv.insignia>
                     @else
                         <x-inv.insignia icono="triangle-alert" tono="alerta">Fuera de rango</x-inv.insignia>
@@ -51,10 +61,10 @@
         </div>
 
         <p class="inv-nota">
-            Cambio respecto a hace 1 h. Aire húmedo, temperatura de suelo y CO₂ usan referencias locales de monitoreo; no activan las reglas del cultivo.
+            Cambio respecto a hace 1 h. La humedad del aire, la temperatura del suelo y el CO₂ son de monitoreo; no activan las reglas de los actuadores.
         </p>
 
-        <x-filament::section heading="Últimas 24 horas" :description="$sensorElegido->nombre . ' · Lecturas cada 15 minutos'">
+        <x-filament::section heading="Últimas 24 horas" :description="$sensorElegido->nombre . ' · Promedio cada 15 minutos'">
             <x-slot name="afterHeader">@svg('inv-chart-no-axes-combined', 'inv-icono-suave')</x-slot>
 
             <div class="inv-opciones">
@@ -65,12 +75,16 @@
 
             @include('filament.partials.leyenda', ['sensores' => collect([$sensorElegido])])
 
-            <div class="inv-grafica">
+            @unless ($hayGrafica)
+                <x-inv.sin-datos>No hay lecturas en las últimas 24 horas.</x-inv.sin-datos>
+            @endunless
+
+            <div @class(['inv-grafica', 'hidden' => ! $hayGrafica])>
                 @livewire(\App\Filament\Widgets\GraficaLecturas::class, [
                     'sensores' => [$sensorElegido->clave],
                     'desde' => $ahora->subDay()->toDateTimeString(),
                     'hasta' => $ahora->toDateTimeString(),
-                ], key('grafica-' . $sensorElegido->clave))
+                ], key('grafica-' . $sensorElegido->clave . '-' . $tramoGrafica))
             </div>
 
             <p class="inv-nota">
@@ -81,16 +95,22 @@
         <div class="inv-columnas inv-columnas-dashboard">
             <x-filament::section
                 heading="Alertas recientes"
-                :description="'Eventos históricos · ' . ($enRango === $sensores->count() ? 'Condiciones actuales en rango' : 'Hay condiciones fuera de rango')"
+                :description="'Eventos históricos · ' . ($disponibles === 0 ? 'Sin lecturas actuales' : ($enRango === $disponibles ? 'Condiciones actuales en rango' : 'Hay condiciones fuera de rango'))"
             >
-                @foreach ($alertas as $alerta)
+                @forelse ($alertas as $alerta)
                     <x-inv.evento :alerta="$alerta" wire:key="alerta-{{ $alerta->id }}" />
-                @endforeach
+                @empty
+                    <p class="inv-vacio">No hay alertas registradas.</p>
+                @endforelse
 
                 <a class="inv-enlace" href="{{ \App\Filament\Pages\Alertas::getUrl() }}">Ver todas las alertas →</a>
             </x-filament::section>
 
             <x-filament::section heading="Actuadores" description="Control rápido · Nodo ESP32">
+                @if ($actuadores->isEmpty())
+                    <x-inv.sin-datos />
+                @endif
+
                 @foreach ($actuadores as $actuador)
                     <div class="inv-control-rapido" wire:key="actuador-{{ $actuador->clave }}">
                         @svg('inv-' . $actuador->icono)

@@ -15,6 +15,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class Actuadores extends Page implements HasTable
 {
@@ -38,6 +39,8 @@ class Actuadores extends Page implements HasTable
 
     public function cambiarModo(string $clave, string $modo): void
     {
+        Gate::authorize('operar-invernadero');
+
         $modo = ModoActuador::tryFrom($modo);
 
         if ($modo !== null) {
@@ -62,6 +65,7 @@ class Actuadores extends Page implements HasTable
                 TextColumn::make('accion')->label('Acción'),
                 TextColumn::make('origen')->label('Origen'),
             ])
+            ->emptyStateHeading('Sin acciones registradas')
             ->paginated(false);
     }
 
@@ -79,7 +83,8 @@ class Actuadores extends Page implements HasTable
     {
         return [
             'actuadores' => app(ActuadoresRepository::class)->todos(),
-            'nodo' => app(DispositivosRepository::class)->nodo(),
+            'puedeOperar' => Gate::allows('operar-invernadero'),
+            'hayOrdenesEnviadas' => app(ActuadoresRepository::class)->todos()->contains('enviando', true),
             'eventosVisibles' => self::EVENTOS_VISIBLES,
         ];
     }

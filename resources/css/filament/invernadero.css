@@ -210,7 +210,7 @@
     scrollbar-color: var(--inv-verde) transparent;
 }
 
-.inv-zona {
+.inv-ubicacion {
     display: grid;
     gap: 7px;
     padding: 14px;
@@ -220,11 +220,11 @@
     line-height: 1.4;
 }
 
-.inv-zona span:first-child {
+.inv-ubicacion span:first-child {
     font-size: 10px;
 }
 
-.inv-zona strong {
+.inv-ubicacion strong {
     font-size: 14px;
     font-weight: 700;
 }
@@ -1404,7 +1404,7 @@
 
 /* Dispositivos */
 
-.inv-zona-resumen {
+.inv-invernadero-resumen {
     display: grid;
     gap: 22px;
     padding: 28px;
@@ -1924,4 +1924,43 @@
     .inv-equipo .fi-ta-search-field {
         width: 100%;
     }
+}
+
+/* Datos reales: avisos sin información */
+.inv-sin-datos {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--inv-fondo);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.inv-sin-datos svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+}
+
+.inv-sin-datos small {
+    display: block;
+    font-weight: 400;
+}
+
+.inv-senal .inv-senal-vacia {
+    font-size: 14px;
+}
+
+.inv-opcion:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.inv-grafica.hidden {
+    display: none;
 }

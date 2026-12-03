@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Contracts\Invernadero\LecturasRepository;
-use App\Data\Lectura;
 use App\Data\Sensor;
 use Carbon\CarbonImmutable;
 use Filament\Support\RawJs;
@@ -47,17 +46,25 @@ class GraficaLecturas extends ChartWidget
     protected function getData(): array
     {
         $sensores = $this->sensoresElegidos();
-        $series = $sensores->map(fn (Sensor $sensor): Collection => $this->serie($sensor));
-        $etiquetas = $series->first()?->keys() ?? collect();
+        $series = app(LecturasRepository::class)->series(
+            $sensores->keys()->all(),
+            CarbonImmutable::parse($this->desde),
+            CarbonImmutable::parse($this->hasta),
+            $this->agrupar,
+        );
+        $tramos = $this->tramos($series);
+        $etiquetas = $tramos->map($this->etiqueta(...));
         $principal = $sensores->first();
 
         $datasets = $sensores->map(fn (Sensor $sensor, string $clave): array => [
             'label' => $sensor->nombreCorto,
-            'data' => $series[$clave]->values()->all(),
+            'data' => $tramos->map(fn (string $tramo): ?float => isset($series[$clave][$tramo])
+                ? round($series[$clave][$tramo], $sensor->decimales)
+                : null)->all(),
             'borderColor' => $sensor->color,
             'backgroundColor' => $sensor->color,
             'borderWidth' => 2.5,
-            'pointRadius' => $etiquetas->count() === 1 ? 4 : 0,
+            'pointRadius' => $this->radios($tramos, $series[$clave]),
             'pointHitRadius' => 8,
             'tension' => 0.35,
             'fill' => false,
@@ -184,21 +191,57 @@ class GraficaLecturas extends ChartWidget
     }
 
     /**
-     * @return Collection<string, float>
+     * Todos los tramos entre el primero y el último con datos; los huecos se ven como cortes de la línea.
+     *
+     * @param  Collection<string, Collection<string, float>>  $series
+     * @return Collection<int, string>
      */
-    private function serie(Sensor $sensor): Collection
+    private function tramos(Collection $series): Collection
     {
-        $desde = CarbonImmutable::parse($this->desde);
-        $hasta = CarbonImmutable::parse($this->hasta);
-        $formato = $desde->isSameDay($hasta) ? 'H:i' : 'j M · H:i';
+        $conDatos = $series->flatMap(fn (Collection $serie): Collection => $serie->keys());
+        $tramos = collect();
 
-        return app(LecturasRepository::class)
-            ->lecturas($sensor->clave, $desde, $hasta)
-            ->groupBy(fn (Lectura $lectura): string => match ($this->agrupar) {
-                'dia' => $lectura->fecha->subMinute()->translatedFormat('j M'),
-                'hora' => $lectura->fecha->subMinute()->translatedFormat('j M · H:00'),
-                default => $lectura->fecha->translatedFormat($formato),
-            })
-            ->map(fn (Collection $grupo): float => round($grupo->avg('valor'), $sensor->decimales));
+        if ($conDatos->isEmpty()) {
+            return $tramos;
+        }
+
+        $ultimo = CarbonImmutable::parse($conDatos->max());
+
+        for ($tramo = CarbonImmutable::parse($conDatos->min()); $tramo <= $ultimo;) {
+            $tramos->push($tramo->format('Y-m-d H:i'));
+
+            $tramo = match ($this->agrupar) {
+                'dia' => $tramo->addDay(),
+                'hora' => $tramo->addHour(),
+                default => $tramo->addMinutes(15),
+            };
+        }
+
+        return $tramos;
+    }
+
+    private function etiqueta(string $tramo): string
+    {
+        $esUnDia = CarbonImmutable::parse($this->desde)->isSameDay(CarbonImmutable::parse($this->hasta));
+
+        return CarbonImmutable::parse($tramo)->translatedFormat(match (true) {
+            $this->agrupar === 'dia' => 'j M',
+            $this->agrupar === 'lectura' && $esUnDia => 'H:i',
+            default => 'j M · H:i',
+        });
+    }
+
+    /**
+     * Marca con un punto los valores aislados, que no forman línea.
+     *
+     * @param  Collection<int, string>  $tramos
+     * @param  Collection<string, float>  $serie
+     * @return array<int, int>
+     */
+    private function radios(Collection $tramos, Collection $serie): array
+    {
+        return $tramos->map(fn (string $tramo, int $indice): int => $serie->has($tramo)
+            && ! $serie->has($tramos->get($indice - 1, ''))
+            && ! $serie->has($tramos->get($indice + 1, '')) ? 4 : 0)->all();
     }
 }

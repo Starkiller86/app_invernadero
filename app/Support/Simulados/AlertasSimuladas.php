@@ -5,6 +5,7 @@ namespace App\Support\Simulados;
 use App\Contracts\Invernadero\AlertasRepository;
 use App\Data\Alerta;
 use App\Enums\NivelAlerta;
+use App\Support\Reloj;
 use Illuminate\Support\Collection;
 
 final class AlertasSimuladas implements AlertasRepository

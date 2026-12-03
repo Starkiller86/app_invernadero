@@ -1,8 +1,6 @@
-@inject('equipo', 'App\Contracts\Invernadero\EquipoRepository')
-
 @php
     $usuario = filament()->auth()->user();
-    $rol = $equipo->miembros()->firstWhere('correo', $usuario?->email)?->rol;
+    $rol = $usuario?->rolInvernadero();
 @endphp
 
 @if ($usuario)
@@ -13,7 +11,7 @@
             <span class="inv-avatar">{{ \App\Data\Miembro::iniciales($usuario->name) }}</span>
             <div>
                 <strong>{{ $usuario->name }}</strong>
-                <span>{{ $rol?->getLabel() ?? 'Usuario' }}</span>
+                <span>{{ $rol->getLabel() }}</span>
             </div>
         </div>
 

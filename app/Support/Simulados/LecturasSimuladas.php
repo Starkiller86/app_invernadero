@@ -5,8 +5,11 @@ namespace App\Support\Simulados;
 use App\Contracts\Invernadero\LecturasRepository;
 use App\Contracts\Invernadero\UmbralesRepository;
 use App\Data\Lectura;
+use App\Data\Resumen;
 use App\Data\Sensor;
+use App\Support\Reloj;
 use Carbon\CarbonImmutable;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 final class LecturasSimuladas implements LecturasRepository
@@ -49,15 +52,67 @@ final class LecturasSimuladas implements LecturasRepository
 
         return collect([
             new Sensor('temperatura_aire', 'Temperatura del aire', 'Aire', 'DHT22 · Aire', '°C', 1, 'thermometer', '#a2b447', 24.3, 0.4, $umbrales->temperaturaMinima, $umbrales->temperaturaMaxima, 'Ideal'),
-            new Sensor('humedad_aire', 'Humedad del aire', 'Aire', 'DHT22 · Aire', '%', 0, 'droplets', '#516f7a', 68, -2, 50, 80, 'Referencia'),
+            new Sensor('humedad_aire', 'Humedad del aire', 'Aire', 'DHT22 · Aire', '%', 0, 'droplets', '#516f7a', 68, -2, $umbrales->humedadAireMinima, $umbrales->humedadAireMaxima, 'Referencia'),
             new Sensor('humedad_suelo', 'Humedad del suelo', 'Suelo', 'Capacitivo · Suelo', '%', 0, 'waves', '#516f7a', 42, 4, $umbrales->humedadMinima, $umbrales->humedadMaxima, 'Ideal'),
-            new Sensor('luz', 'Luz', 'Luz', 'BH1750 · Luz', 'lux', 0, 'sun', '#556f30', 18500, 1200, $umbrales->luzMinima, null, 'Mínimo'),
+            new Sensor('luz', 'Luz', 'Luz', 'BH1750 · Luz', 'lux', 0, 'sun', '#556f30', 18500, 1200, $umbrales->luzMinima, $umbrales->luzMaxima, $umbrales->luzMaxima === null ? 'Mínimo' : 'Ideal'),
             new Sensor('temperatura_suelo', 'Temperatura del suelo', 'Suelo', 'DS18B20 · Suelo', '°C', 1, 'sprout', '#362f22', 21.5, 0.2, 18, 25, 'Referencia'),
-            new Sensor('co2', 'CO₂', 'CO₂', 'MH-Z19B · CO₂', 'ppm', 0, 'wind', '#6a784d', 620, -15, 400, 1000, 'Referencia', opcional: true),
+            new Sensor('co2', 'CO₂', 'CO₂', 'MH-Z19B · CO₂', 'ppm', 0, 'wind', '#6a784d', 620, -15, $umbrales->co2Minimo, $umbrales->co2Maximo, 'Referencia', opcional: true),
         ])->keyBy('clave');
     }
 
-    public function lecturas(string $sensor, CarbonImmutable $desde, CarbonImmutable $hasta): Collection
+    public function series(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta, string $agrupar): Collection
+    {
+        return collect($sensores)->mapWithKeys(fn (string $sensor): array => [
+            $sensor => $this->lecturas($sensor, $desde, $hasta)
+                ->groupBy(fn (Lectura $lectura): string => match ($agrupar) {
+                    'dia' => $lectura->fecha->subMinute()->format('Y-m-d 00:00'),
+                    'hora' => $lectura->fecha->subMinute()->format('Y-m-d H:00'),
+                    default => $lectura->fecha->format('Y-m-d H:i'),
+                })
+                ->map(fn (Collection $grupo): float => $grupo->avg('valor')),
+        ]);
+    }
+
+    public function resumen(Sensor $sensor, CarbonImmutable $desde, CarbonImmutable $hasta): Resumen
+    {
+        $lecturas = $this->lecturas($sensor->clave, $desde, $hasta);
+
+        return new Resumen(
+            $lecturas->sortBy('valor')->first(),
+            $lecturas->sortByDesc('valor')->first(),
+            $lecturas->avg('valor'),
+            $lecturas->count(),
+            $lecturas->filter(fn (Lectura $lectura): bool => $sensor->estaEnRango($lectura->valor))->count(),
+        );
+    }
+
+    public function pagina(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta, int $pagina, int $porPagina): LengthAwarePaginator
+    {
+        $lecturas = $this->recorrer($sensores, $desde, $hasta);
+
+        return new LengthAwarePaginator($lecturas->forPage($pagina, $porPagina), $lecturas->count(), $porPagina, $pagina);
+    }
+
+    /**
+     * @return Collection<int, Lectura>
+     */
+    public function recorrer(array $sensores, CarbonImmutable $desde, CarbonImmutable $hasta): Collection
+    {
+        return collect($sensores)
+            ->flatMap(fn (string $sensor): Collection => $this->lecturas($sensor, $desde, $hasta))
+            ->sortByDesc('fecha')
+            ->values();
+    }
+
+    public function primerDia(): CarbonImmutable
+    {
+        return Reloj::ahora()->startOfDay()->subDays(29);
+    }
+
+    /**
+     * @return Collection<int, Lectura>
+     */
+    private function lecturas(string $sensor, CarbonImmutable $desde, CarbonImmutable $hasta): Collection
     {
         $hasta = $hasta->min(Reloj::ahora());
         $lecturas = collect();

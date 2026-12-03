@@ -25,7 +25,7 @@ class AccesoPanelTest extends TestCase
             'alertas' => ['alertas', 'Línea de tiempo'],
             'actuadores' => ['actuadores', 'Control de actuadores'],
             'umbrales' => ['umbrales', 'Umbrales del cultivo'],
-            'dispositivos' => ['dispositivos', 'Zona y dispositivos'],
+            'dispositivos' => ['dispositivos', 'Invernadero y dispositivos'],
             'usuarios' => ['usuarios', 'Equipo del invernadero'],
         ];
     }
